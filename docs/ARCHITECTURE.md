@@ -54,6 +54,7 @@ Cambusa follows a modern decoupled architecture packaged in a single, lightweigh
 │       │  • Domain Services (Pantry, Shopping, Products, Tree)  │       │
 │       │  • Bi-directional Sync Engine (LWW + Tombstones)       │       │
 │       │  • Sharp WebP Image Pipeline (Multi-Photo & Ordering)  │       │
+│       │  • MaintenanceGuard + Cron Backup & ZIP Archival       │       │
 │       └───────────────────────────┬────────────────────────────┘       │
 │                                   │                                    │
 │                                   ▼                                    │

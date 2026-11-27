@@ -1,13 +1,16 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { ApiService } from './api.service.js';
+import { MaintenanceService } from './maintenance.service.js';
 import { OfflineStorageService } from './offline-storage.service.js';
 
-export type SyncStatus = 'online-ok' | 'syncing' | 'offline' | 'error' | 'conflict';
+export type SyncStatus = 'online-ok' | 'syncing' | 'offline' | 'error' | 'conflict' | 'maintenance';
 
 @Injectable({ providedIn: 'root' })
 export class SyncService {
   private readonly api = inject(ApiService);
+  private readonly maintenance = inject(MaintenanceService);
   private readonly storage = inject(OfflineStorageService);
+  private wasInMaintenance = false;
 
   readonly status = signal<SyncStatus>('online-ok');
   readonly lastSyncAt = signal<string | null>(null);
@@ -24,10 +27,26 @@ export class SyncService {
   });
 
   readonly isOnline = computed<boolean>(() => {
-    return this.status() !== 'offline';
+    return this.status() !== 'offline' && this.status() !== 'maintenance';
   });
 
   constructor() {
+    effect(() => {
+      const inMaintenance = this.maintenance.isMaintenance();
+      const prev = this.wasInMaintenance;
+      this.wasInMaintenance = inMaintenance;
+
+      untracked(() => {
+        if (inMaintenance) {
+          this.status.set('maintenance');
+          this.lastError.set(null);
+        } else if (prev && !inMaintenance) {
+          this.status.set('online-ok');
+          void this.sync();
+        }
+      });
+    });
+
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
         this.status.set('online-ok');
@@ -62,6 +81,11 @@ export class SyncService {
   }
 
   async sync(): Promise<boolean> {
+    if (this.maintenance.isMaintenance()) {
+      this.status.set('maintenance');
+      return false;
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.status.set('offline');
       return false;
@@ -248,6 +272,11 @@ export class SyncService {
       }
       return true;
     } catch (err: any) {
+      if (err?.status === 503 && err?.error?.code === 'MAINTENANCE_MODE') {
+        this.status.set('maintenance');
+        this.lastError.set(null);
+        return false;
+      }
       this.status.set('error');
       this.lastError.set(err?.message || 'Sync failed');
       return false;
@@ -255,6 +284,11 @@ export class SyncService {
   }
 
   async downloadServerVersion(): Promise<boolean> {
+    if (this.maintenance.isMaintenance()) {
+      this.status.set('maintenance');
+      return false;
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.status.set('offline');
       return false;
@@ -317,6 +351,11 @@ export class SyncService {
       this.onSyncCompleted.update((c) => c + 1);
       return true;
     } catch (err: any) {
+      if (err?.status === 503 && err?.error?.code === 'MAINTENANCE_MODE') {
+        this.status.set('maintenance');
+        this.lastError.set(null);
+        return false;
+      }
       this.status.set('error');
       this.lastError.set(err?.message || 'Download from server failed');
       return false;

@@ -41,6 +41,10 @@
   &.status-error {
     border-color: rgba(239, 68, 68, 0.6);
   }
+
+  &.status-maintenance {
+    border-color: rgba(245, 158, 11, 0.65);
+  }
 }
 
 .sync-icon {
@@ -126,6 +130,10 @@
 .dot-conflict {
   background-color: #d97706;
 }
+.dot-maintenance {
+  background-color: #f59e0b;
+  animation: pulse 1.5s infinite;
+}
 
 @keyframes pulse {
   0%, 100% {
@@ -152,6 +160,59 @@
   padding: 6px 10px;
   font-size: 0.78rem;
   color: #fca5a5;
+}
+
+.sync-maintenance-banner {
+  background-color: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  color: #fde68a;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.maintenance-banner-title {
+  font-weight: 700;
+  color: #fbbf24;
+}
+
+.maintenance-banner-desc {
+  margin: 0;
+  line-height: 1.35;
+  color: var(--text-primary);
+  opacity: 0.9;
+}
+
+.maintenance-banner-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: #fbbf24;
+}
+
+.maintenance-check-btn {
+  background-color: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: rgba(245, 158, 11, 0.32);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 
 .last-sync-block {

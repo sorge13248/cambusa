@@ -78,6 +78,11 @@ docker compose up -d
 | `OIDC_ISSUER_URL` | — | No | OIDC Discovery URL (e.g. `https://auth.example.com`) |
 | `OIDC_CLIENT_ID` | — | No | OIDC client ID |
 | `OIDC_CLIENT_SECRET`| — | No | OIDC client secret |
+| `BACKUP_ENABLED` | `false` | No | Set to `true` to enable automated cron backups |
+| `BACKUP_CRON` | `0 3 * * *` | No | Cron schedule expression for automated backups |
+| `BACKUP_TZ` | `UTC` | No | Timezone used to evaluate `BACKUP_CRON` |
+| `BACKUP_RETENTION_COUNT` | `7` | No | Number of recent `.zip` backups to retain (`0` = keep all) |
+| `BACKUP_DIR` | *(DB parent dir)* | No | Optional directory override for backup `.zip` files (defaults to `/app/data` in Docker) |
 
 > [!NOTE]
 > If `OIDC_ISSUER_URL` is omitted, Cambusa automatically activates Developer Mock Authentication (`system-dev-user`), enabling out-of-the-box local testing.

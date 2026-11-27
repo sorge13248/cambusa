@@ -14,6 +14,7 @@ import {
 import { Dialog } from '@angular/cdk/dialog';
 import { firstValueFrom } from 'rxjs';
 import { SyncService, SyncStatus } from '../../../core/sync.service.js';
+import { MaintenanceService } from '../../../core/maintenance.service.js';
 import { ConfirmModalComponent } from '../confirm-modal/confirm-modal.component.js';
 
 @Component({
@@ -27,6 +28,7 @@ export class SyncIndicatorComponent implements OnDestroy {
   private readonly elementRef = inject(ElementRef);
   private readonly injector = inject(Injector);
   readonly syncService = inject(SyncService);
+  readonly maintenance = inject(MaintenanceService);
 
   readonly dropdownOpen = signal(false);
   readonly showSuccessCheckmark = signal(false);
@@ -64,6 +66,8 @@ export class SyncIndicatorComponent implements OnDestroy {
         return 'Synced';
       case 'offline':
         return 'Offline';
+      case 'maintenance':
+        return 'Maintenance — Sync paused';
       case 'conflict':
         return 'Sync conflict';
       case 'error':
@@ -82,6 +86,8 @@ export class SyncIndicatorComponent implements OnDestroy {
         return `Synced${pendingStr}`;
       case 'offline':
         return `Offline${pendingStr}`;
+      case 'maintenance':
+        return `Maintenance Mode — Sync paused${pendingStr}`;
       case 'conflict':
         return `Sync conflict${pendingStr}`;
       case 'error':
@@ -95,7 +101,7 @@ export class SyncIndicatorComponent implements OnDestroy {
       const prev = this.previousStatus;
       this.previousStatus = current;
 
-      if (current === 'error' || current === 'conflict' || current === 'offline') {
+      if (current === 'error' || current === 'conflict' || current === 'offline' || current === 'maintenance') {
         untracked(() => {
           if (this.successTimer) {
             clearTimeout(this.successTimer);
@@ -142,6 +148,10 @@ export class SyncIndicatorComponent implements OnDestroy {
   @HostListener('document:keydown.escape')
   onEscape(): void {
     this.closeDropdown();
+  }
+
+  async onCheckMaintenance(): Promise<void> {
+    await this.maintenance.checkStatus();
   }
 
   async onSyncNow(): Promise<void> {

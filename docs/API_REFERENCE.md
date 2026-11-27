@@ -29,14 +29,28 @@ All errors follow standard RFC 7807 JSON schemas:
 ## 2. Health & Status
 
 ### `GET /health`
-- **Auth**: None (Public)
+- **Auth**: None (Public, `@BypassMaintenance()`)
 - **Response**: `200 OK`
 ```json
 {
   "status": "ok",
-  "version": "0.1.0",
-  "uptime": 1248.5,
+  "service": "cambusa-backend",
+  "maintenance": false,
   "timestamp": "2026-11-23T10:45:00.000Z"
+}
+```
+
+### `GET /api/maintenance/status`
+- **Auth**: None (Public, `@BypassMaintenance()`)
+- **Headers**: `Cache-Control: no-store`
+- **Description**: Reports whether the backend is currently in maintenance mode (e.g., during a scheduled backup). All other `/api/*` endpoints return `503 Service Unavailable` with `code: "MAINTENANCE_MODE"` and `Retry-After` while `maintenance` is `true`.
+- **Response**: `200 OK`
+```json
+{
+  "maintenance": false,
+  "startedAt": null,
+  "reason": null,
+  "retryAfterSeconds": 5
 }
 ```
 

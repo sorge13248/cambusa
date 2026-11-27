@@ -101,6 +101,11 @@ Food waste is costly and frustrating, grocery planning across family members can
 ### 🔄 Easy Grocy Migration
 - Moving from Grocy? Cambusa includes a dedicated CLI migration tool that imports your products, barcodes, storage locations, product pictures, stock items, and shopping lists in seconds.
 
+### 💾 Automated Scheduled Backups & Maintenance Mode
+- **Cron-Configurable Snapshots**: Enable automated backups via `.env` (`BACKUP_ENABLED=true`, `BACKUP_CRON`, `BACKUP_TZ`) or run on-demand with `npm --prefix backend run backup:now`.
+- **Safe Maintenance Locking**: Before taking a snapshot, the backend activates a global `MaintenanceGuard` (returning `503 MAINTENANCE_MODE` on API endpoints while preserving `/health` and `/api/maintenance/status`). Because Cambusa is an offline-first PWA, users can continue working locally while the sync indicator displays a maintenance warning and automatically resumes syncing when the backup completes.
+- **Co-Located Timestamped Archives**: Produces atomic `cambusa-backup-YYYY-MM-DD_HH-mm-ss.zip` archives containing a WAL-checkpointed SQLite snapshot, the `uploads/` directory, and `metadata.json` directly in the database storage directory (e.g., `/app/data` in Docker), with configurable retention (`BACKUP_RETENTION_COUNT`).
+
 ## Quick Start
 
 ### 1. Production Deployment (Docker Compose)

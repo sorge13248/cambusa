@@ -7,12 +7,13 @@ import { OVERLAY_DEFAULT_CONFIG } from '@angular/cdk/overlay';
 import { filter } from 'rxjs';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth.interceptor';
+import { maintenanceInterceptor } from './core/maintenance.interceptor';
 import { CambusaTitleStrategy } from './core/title-strategy';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
+    provideHttpClient(withFetch(), withInterceptors([maintenanceInterceptor, authInterceptor])),
     provideRouter(
       routes,
       withComponentInputBinding()
