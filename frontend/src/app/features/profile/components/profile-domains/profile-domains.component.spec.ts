@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { Dialog, DialogModule } from '@angular/cdk/dialog';
 import { of } from 'rxjs';
@@ -23,6 +24,18 @@ describe('ProfileDomainsComponent', () => {
     { id: 'a2', storeId: 's1', name: 'Dairy', sortOrder: 2, householdId: 'h1', createdAt: '', updatedAt: '' },
   ];
 
+  const mockLocations = [
+    { id: 'l1', name: 'Pantry', description: 'Dry goods', isFreezer: false, householdId: 'h1', active: true },
+  ];
+
+  const mockUnits = [
+    { id: 'u1', name: 'Bottle', namePlural: 'Bottles', description: 'Liquid container', householdId: 'h1', active: true },
+  ];
+
+  const mockGroups = [
+    { id: 'g1', name: 'Dairy', description: 'Milk & cheese', householdId: 'h1', active: true },
+  ];
+
   const mockSyncService = {
     onSyncCompleted: signal(0),
   };
@@ -34,6 +47,7 @@ describe('ProfileDomainsComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         { provide: SyncService, useValue: mockSyncService },
         {
           provide: ApiService,
@@ -61,6 +75,18 @@ describe('ProfileDomainsComponent', () => {
             updateProductCustomField: vi.fn().mockResolvedValue({}),
             deleteProductCustomField: vi.fn().mockResolvedValue(undefined),
             reorderProductCustomFields: vi.fn().mockResolvedValue([]),
+            getLocations: vi.fn().mockResolvedValue(mockLocations),
+            createLocation: vi.fn().mockResolvedValue({ id: 'l2', name: 'Freezer', isFreezer: true }),
+            updateLocation: vi.fn().mockResolvedValue({ id: 'l1', name: 'Main Pantry', isFreezer: false }),
+            deleteLocation: vi.fn().mockResolvedValue(undefined),
+            getUnits: vi.fn().mockResolvedValue(mockUnits),
+            createUnit: vi.fn().mockResolvedValue({ id: 'u2', name: 'Pack', namePlural: 'Packs' }),
+            updateUnit: vi.fn().mockResolvedValue({ id: 'u1', name: 'Glass Bottle', namePlural: 'Glass Bottles' }),
+            deleteUnit: vi.fn().mockResolvedValue(undefined),
+            getGroups: vi.fn().mockResolvedValue(mockGroups),
+            createGroup: vi.fn().mockResolvedValue({ id: 'g2', name: 'Beverages' }),
+            updateGroup: vi.fn().mockResolvedValue({ id: 'g1', name: 'Dairy & Eggs' }),
+            deleteGroup: vi.fn().mockResolvedValue(undefined),
           },
         },
       ],
@@ -145,5 +171,119 @@ describe('ProfileDomainsComponent', () => {
     await fixture.whenStable();
 
     expect(apiService.getStores).toHaveBeenCalled();
+    expect(apiService.getLocations).toHaveBeenCalled();
+    expect(apiService.getUnits).toHaveBeenCalled();
+    expect(apiService.getGroups).toHaveBeenCalled();
+  });
+
+  it('should create, update, and delete a location', async () => {
+    component.openAddLocationModal();
+    component.locationName.set('Chest Freezer');
+    component.locationDescription.set('Garage');
+    component.locationIsFreezer.set(true);
+    await component.saveLocation();
+
+    expect(apiService.createLocation).toHaveBeenCalledWith({
+      name: 'Chest Freezer',
+      description: 'Garage',
+      isFreezer: true,
+    });
+    expect(component.isLocationModalOpen()).toBe(false);
+
+    component.openEditLocationModal(mockLocations[0] as any);
+    component.locationName.set('Main Pantry');
+    await component.saveLocation();
+    expect(apiService.updateLocation).toHaveBeenCalledWith('l1', {
+      name: 'Main Pantry',
+      description: 'Dry goods',
+      isFreezer: false,
+    });
+
+    vi.spyOn(dialog, 'open').mockReturnValue({ closed: of(true) } as any);
+    await component.deleteLocation('l1');
+    expect(apiService.deleteLocation).toHaveBeenCalledWith('l1');
+  });
+
+  it('should create, update, and delete a quantity unit', async () => {
+    component.openAddUnitModal();
+    component.unitName.set('Pack');
+    component.unitNamePlural.set('Packs');
+    component.unitDescription.set('Multi-pack');
+    await component.saveUnit();
+
+    expect(apiService.createUnit).toHaveBeenCalledWith({
+      name: 'Pack',
+      namePlural: 'Packs',
+      description: 'Multi-pack',
+    });
+    expect(component.isUnitModalOpen()).toBe(false);
+
+    component.openEditUnitModal(mockUnits[0] as any);
+    component.unitName.set('Glass Bottle');
+    await component.saveUnit();
+    expect(apiService.updateUnit).toHaveBeenCalledWith('u1', {
+      name: 'Glass Bottle',
+      namePlural: 'Bottles',
+      description: 'Liquid container',
+    });
+
+    vi.spyOn(dialog, 'open').mockReturnValue({ closed: of(true) } as any);
+    await component.deleteUnit('u1');
+    expect(apiService.deleteUnit).toHaveBeenCalledWith('u1');
+  });
+
+  it('should create, update, and delete a product group', async () => {
+    component.openAddGroupModal();
+    component.groupName.set('Beverages');
+    component.groupDescription.set('Drinks');
+    await component.saveGroup();
+
+    expect(apiService.createGroup).toHaveBeenCalledWith({
+      name: 'Beverages',
+      description: 'Drinks',
+    });
+    expect(component.isGroupModalOpen()).toBe(false);
+
+    component.openEditGroupModal(mockGroups[0] as any);
+    component.groupName.set('Dairy & Eggs');
+    await component.saveGroup();
+    expect(apiService.updateGroup).toHaveBeenCalledWith('g1', {
+      name: 'Dairy & Eggs',
+      description: 'Milk & cheese',
+    });
+
+    vi.spyOn(dialog, 'open').mockReturnValue({ closed: of(true) } as any);
+    await component.deleteGroup('g1');
+    expect(apiService.deleteGroup).toHaveBeenCalledWith('g1');
+  });
+
+  it('renders pantry and products filter links for stores, aisles, locations, and product groups', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const getLinks = () =>
+      Array.from(fixture.nativeElement.querySelectorAll('a.btn-icon-link') as NodeListOf<HTMLAnchorElement>).map((a) =>
+        a.getAttribute('href'),
+      );
+
+    expect(getLinks()).toContain('/pantry?store=s1');
+    expect(getLinks()).toContain('/products?store=s1');
+
+    component.activeDomainTab.set('aisles');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(getLinks()).toContain('/pantry?store=s1&aisle=Produce');
+    expect(getLinks()).toContain('/products?store=s1&aisle=Produce');
+
+    component.activeDomainTab.set('locations');
+    fixture.detectChanges();
+    expect(getLinks()).toContain('/pantry?location=l1');
+    expect(getLinks()).toContain('/products?location=l1');
+
+    component.activeDomainTab.set('groups');
+    fixture.detectChanges();
+    expect(getLinks()).toContain('/pantry?group=g1');
+    expect(getLinks()).toContain('/products?group=g1');
   });
 });

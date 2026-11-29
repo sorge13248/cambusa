@@ -29,14 +29,28 @@ All errors follow standard RFC 7807 JSON schemas:
 ## 2. Health & Status
 
 ### `GET /health`
-- **Auth**: None (Public)
+- **Auth**: None (Public, `@BypassMaintenance()`)
 - **Response**: `200 OK`
 ```json
 {
   "status": "ok",
-  "version": "0.1.0",
-  "uptime": 1248.5,
+  "service": "cambusa-backend",
+  "maintenance": false,
   "timestamp": "2026-11-23T10:45:00.000Z"
+}
+```
+
+### `GET /api/maintenance/status`
+- **Auth**: None (Public, `@BypassMaintenance()`)
+- **Headers**: `Cache-Control: no-store`
+- **Description**: Reports whether the backend is currently in maintenance mode (e.g., during a scheduled backup). All other `/api/*` endpoints return `503 Service Unavailable` with `code: "MAINTENANCE_MODE"` and `Retry-After` while `maintenance` is `true`.
+- **Response**: `200 OK`
+```json
+{
+  "maintenance": false,
+  "startedAt": null,
+  "reason": null,
+  "retryAfterSeconds": 5
 }
 ```
 
@@ -202,8 +216,12 @@ All catalog list endpoints for quantity units, product groups, locations, and st
 - **Description**: Streams the stored WebP product picture with `Content-Type: image/webp` and immutable caching headers (`Cache-Control: public, max-age=31536000, immutable`). Publicly accessible without session authentication so HTML `<img>` elements can display product pictures directly.
 
 ### `POST /api/products/:id/picture`
-- **Body**: `multipart/form-data` with `file`.
-- **Description**: Uploads a photo, optimizes and transcodes to WebP (`1200x1200px` max, quality 85) in `uploads/products/<uuid>.webp`, and appends filename to `pictureFileNames`.
+- **Body**: `multipart/form-data` with `file` and optional `rotation` (`0`, `90`, `180`, `270`).
+- **Description**: Uploads a photo, applies EXIF auto-orientation (plus any explicit `rotation` in multiples of 90°), optimizes and transcodes to WebP (`1200x1200px` max, quality 85) in `uploads/products/<uuid>.webp`, and appends filename to `pictureFileNames`.
+
+### `POST /api/products/:id/picture/:fileName/rotate`
+- **Body**: `{ "degrees": 90 }` (multiple of `90`: `0`, `90`, `180`, `270`).
+- **Description**: Rotates an existing product picture clockwise by `degrees`, writes a new cache-busting WebP file in `uploads/products/`, removes the old file, replaces its entry in `pictureFileNames` at the same index, and returns `{ "fileName", "url", "pictures" }`. Frontend edits queue rotations offline-first via `sync_queue` (`picture_rotation`) and replay them through `POST /api/sync` (`changes.pictureRotations`).
 
 ### `DELETE /api/products/:id/picture/:fileName`
 - **Description**: Removes specific image file from disk and deletes reference from product's `pictureFileNames` array.

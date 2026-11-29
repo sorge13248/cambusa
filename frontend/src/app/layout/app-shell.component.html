@@ -231,5 +231,9 @@
     <router-outlet></router-outlet>
   </main>
 
+  @if (auth.isAuthenticated() && showQuickActions()) {
+    <app-quick-actions-footer></app-quick-actions-footer>
+  }
+
   <app-undo-toast></app-undo-toast>
 </div>

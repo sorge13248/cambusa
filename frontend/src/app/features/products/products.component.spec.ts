@@ -240,4 +240,17 @@ describe('ProductsComponent', () => {
     vi.advanceTimersByTime(10100);
     expect(mockApiService.deleteProduct).toHaveBeenCalledWith(product.id);
   });
+
+  it('commits pending product deletion immediately when navigating away (ngOnDestroy)', async () => {
+    const product = component.products()[0];
+    mockDialog.open.mockReturnValue({
+      closed: of(true),
+    });
+
+    await component.confirmDeleteProduct(product);
+    expect(mockApiService.deleteProduct).not.toHaveBeenCalled();
+
+    fixture.destroy();
+    expect(mockApiService.deleteProduct).toHaveBeenCalledWith(product.id);
+  });
 });

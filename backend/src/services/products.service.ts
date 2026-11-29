@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { In, Repository } from 'typeorm';
@@ -341,14 +341,32 @@ export class ProductsService {
   }
 
   // Image Upload Processing
-  async saveProductPicture(productId: string, householdId: string, buffer: Buffer): Promise<string> {
+  private normalizeRotationDegrees(degrees: number): number {
+    if (!Number.isFinite(degrees)) {
+      throw new BadRequestException('Rotation must be a finite number');
+    }
+    const normalized = ((Math.round(degrees) % 360) + 360) % 360;
+    if (normalized !== 0 && normalized !== 90 && normalized !== 180 && normalized !== 270) {
+      throw new BadRequestException('Rotation must be a multiple of 90 degrees');
+    }
+    return normalized;
+  }
+
+  async saveProductPicture(productId: string, householdId: string, buffer: Buffer, rotation = 0): Promise<string> {
     const product = await this.productsRepository.findOne({ where: { id: productId, householdId } });
     if (!product) throw new NotFoundException('Product not found');
 
+    const normalizedRotation = this.normalizeRotationDegrees(rotation);
     const productsDir = join(this.uploadsDir, 'products');
     await mkdir(productsDir, { recursive: true });
 
-    const webpBuffer = await sharp(buffer)
+    let pipeline = sharp(buffer).rotate();
+    if (normalizedRotation !== 0) {
+      const orientedBuffer = await pipeline.toBuffer();
+      pipeline = sharp(orientedBuffer).rotate(normalizedRotation);
+    }
+
+    const webpBuffer = await pipeline
       .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 85 })
       .toBuffer();
@@ -364,6 +382,60 @@ export class ProductsService {
     await this.productsRepository.save(product);
 
     return fileName;
+  }
+
+  async rotateProductPicture(
+    productId: string,
+    householdId: string,
+    fileName: string,
+    degrees: number,
+  ): Promise<{ fileName: string; pictures: string[] }> {
+    const product = await this.productsRepository.findOne({ where: { id: productId, householdId } });
+    if (!product) throw new NotFoundException('Product not found');
+
+    const normalizedDegrees = this.normalizeRotationDegrees(degrees);
+    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '');
+    const pictures = Array.isArray(product.pictureFileNames) ? [...product.pictureFileNames] : [];
+    const targetIndex = pictures.indexOf(safeName);
+    if (targetIndex === -1) {
+      throw new NotFoundException('Picture not found');
+    }
+
+    if (normalizedDegrees === 0) {
+      return { fileName: safeName, pictures };
+    }
+
+    const productsDir = join(this.uploadsDir, 'products');
+    const oldPath = join(productsDir, safeName);
+    let sourceBuffer: Buffer;
+    try {
+      sourceBuffer = await readFile(oldPath);
+    } catch {
+      throw new NotFoundException('Picture file not found');
+    }
+
+    const rotatedBuffer = await sharp(sourceBuffer)
+      .rotate(normalizedDegrees)
+      .webp({ quality: 85 })
+      .toBuffer();
+
+    let newFileName = `${product.id}-${Date.now()}.webp`;
+    if (newFileName === safeName) {
+      newFileName = `${product.id}-${Date.now() + 1}.webp`;
+    }
+    await writeFile(join(productsDir, newFileName), rotatedBuffer);
+
+    try {
+      await unlink(oldPath);
+    } catch {
+      // ignore missing file
+    }
+
+    pictures[targetIndex] = newFileName;
+    product.pictureFileNames = pictures;
+    await this.productsRepository.save(product);
+
+    return { fileName: newFileName, pictures };
   }
 
   async deleteProductPicture(productId: string, householdId: string, fileName: string): Promise<string[]> {

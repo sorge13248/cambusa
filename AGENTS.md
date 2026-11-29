@@ -91,9 +91,11 @@ Whenever **ANY** modification is made to the software (including features, archi
 8. **10-Second Reversible Stock Mutations**:
    - All stock inventory alterations (consume, purchase, move, quick expiration adjustments) MUST register an inverse compensation closure with `UndoService` to provide a persistent 10-second undo window via `UndoToastComponent`.
 
-9. **Offline-First Mutation Pipeline (Zero Direct API Mutations)**:
-   - Every mutation MUST write directly to IndexedDB via `OfflineStorageService` first, enqueue the operation to `sync_queue`, and trigger `SyncService.sync()` in the background (`POST /api/sync`).
-   - Never perform direct REST `POST`/`PUT`/`DELETE` mutation calls from the frontend.
+9. **Offline-First CRUD & Mutation Pipeline (Zero Direct API Calls for Data CRUD)**:
+   - **ALL** domain data CRUD operations (Create, Read, Update, Delete — including products, stock, shopping lists, meal plans, ratings, catalogs, and metadata/photo operations) MUST go through IndexedDB via `OfflineStorageService` first.
+   - **Writes (Create / Update / Delete)**: Write immediately to IndexedDB via `OfflineStorageService`, enqueue the operation to `sync_queue`, and trigger `SyncService.sync()` in the background (`POST /api/sync` handles all persistence and reconciliation with the backend).
+   - **Reads**: Serve domain data from IndexedDB (`OfflineStorageService`) rather than direct REST `GET` calls once the household is hydrated.
+   - **STRICT PROHIBITION**: NEVER perform direct REST `GET`/`POST`/`PUT`/`PATCH`/`DELETE` calls from the frontend to the backend for domain data CRUD. If a new domain operation or entity needs backend persistence, extend the `POST /api/sync` payload (`SyncPayloadDto`) and `SyncService` rather than calling a dedicated REST endpoint from the frontend. (Only non-domain endpoints such as auth/OIDC, admin/backup, external integrations, and raw binary multipart file uploads are exempt.)
 
 ---
 

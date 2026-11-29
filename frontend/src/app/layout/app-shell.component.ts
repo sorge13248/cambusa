@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, HostListener, inject, OnInit, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, DestroyRef, ElementRef, HostListener, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import {
   LucideBoxes,
   LucideCalendarDays,
@@ -19,6 +21,7 @@ import { PwaUpdateService } from '../core/pwa-update.service.js';
 import { BackNavigationService } from '../core/back-navigation.service.js';
 import { SyncIndicatorComponent } from '../shared/components/sync-indicator/sync-indicator.component.js';
 import { UndoToastComponent } from '../shared/components/undo-toast/undo-toast.component.js';
+import { QuickActionsFooterComponent } from '../shared/components/quick-actions-footer/quick-actions-footer.component.js';
 
 @Component({
   selector: 'app-shell',
@@ -30,6 +33,7 @@ import { UndoToastComponent } from '../shared/components/undo-toast/undo-toast.c
     RouterLinkActive,
     SyncIndicatorComponent,
     UndoToastComponent,
+    QuickActionsFooterComponent,
     LucideBoxes,
     LucideCalendarDays,
     LucideCheck,
@@ -51,12 +55,31 @@ export class AppShellComponent implements OnInit {
   readonly router = inject(Router);
   readonly pwaUpdate = inject(PwaUpdateService);
   private readonly backNav = inject(BackNavigationService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isHouseholdMenuOpen = signal<boolean>(false);
   readonly isMobileMenuOpen = signal<boolean>(false);
+  readonly showQuickActions = signal<boolean>(false);
 
   ngOnInit(): void {
     this.backNav.init();
+    this.updateQuickActionsVisibility();
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.updateQuickActionsVisibility();
+      });
+  }
+
+  private updateQuickActionsVisibility(): void {
+    let route: ActivatedRouteSnapshot | null = this.router.routerState.snapshot.root;
+    while (route?.firstChild) {
+      route = route.firstChild;
+    }
+    this.showQuickActions.set(route?.data?.['showQuickActions'] === true);
   }
 
   toggleHouseholdMenu(event?: Event) {

@@ -108,4 +108,34 @@ describe('PlannerSlotModalComponent', () => {
     );
     expect(mockApi.getStock).toHaveBeenCalled();
   });
+
+  it('should pass initialEntries and update entries on add/remove from product picker', () => {
+    mockDialog.open.mockReturnValue({ closed: of(undefined) });
+    component.openProductPicker();
+
+    const openCall = mockDialog.open.mock.calls.at(-1);
+    const config = openCall?.[1] as {
+      data: {
+        initialEntries: Array<{ id: string }>;
+        onEntryAdded: (entry: { id: string; householdId: string; date: string; mealSlot: string; productId: string; userId: string | null; sortOrder: number }) => void;
+        onEntryRemoved: (entryId: string) => void;
+      };
+    };
+
+    expect(config.data.initialEntries.map((e) => e.id)).toEqual(['mp1']);
+
+    config.data.onEntryAdded({
+      id: 'mp2',
+      householdId: 'h1',
+      date: '2026-11-25',
+      mealSlot: 'lunch',
+      productId: 'p2',
+      userId: 'u1',
+      sortOrder: 1,
+    });
+    expect(component.entries().map((e) => e.id)).toEqual(['mp1', 'mp2']);
+
+    config.data.onEntryRemoved('mp1');
+    expect(component.entries().map((e) => e.id)).toEqual(['mp2']);
+  });
 });

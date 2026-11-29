@@ -96,6 +96,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
   readonly filteredStock = signal<PantryCardItem[]>([]);
   selectedGroupId = '';
   selectedLocationId = '';
+  selectedStoreId = '';
+  selectedAisle = '';
   selectedStatus = 'all';
   sortBy = 'bestBeforeDate';
   readonly searchQuery = signal<string>('');
@@ -135,6 +137,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
           this.cancelSearchDebounce();
           this.selectedGroupId = params['group'] || '';
           this.selectedLocationId = params['location'] || '';
+          this.selectedStoreId = params['store'] || '';
+          this.selectedAisle = params['aisle'] || '';
           this.selectedStatus = params['status'] || 'all';
           this.sortBy = params['sort'] || 'bestBeforeDate';
           this.searchQuery.set(params['q'] || '');
@@ -159,6 +163,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
     this.searchQuery.set('');
     this.selectedGroupId = '';
     this.selectedLocationId = '';
+    this.selectedStoreId = '';
+    this.selectedAisle = '';
     this.selectedStatus = 'all';
     this.sortBy = 'bestBeforeDate';
     this.currentPage.set(1);
@@ -222,6 +228,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
       queryParams: {
         group: this.selectedGroupId || null,
         location: this.selectedLocationId || null,
+        store: this.selectedStoreId || null,
+        aisle: this.selectedAisle || null,
         status: this.selectedStatus !== 'all' ? this.selectedStatus : null,
         sort: this.sortBy && this.sortBy !== 'bestBeforeDate' ? this.sortBy : null,
         q: this.searchQuery().trim() || null,
@@ -265,6 +273,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
       this.searchQuery().trim().length > 0 ||
         this.selectedGroupId !== '' ||
         this.selectedLocationId !== '' ||
+        this.selectedStoreId !== '' ||
+        this.selectedAisle !== '' ||
         this.selectedStatus !== 'all' ||
         this.sortBy !== 'bestBeforeDate',
     );
@@ -366,35 +376,33 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
       });
     }
 
-    if (this.mode() === 'pantry') {
-      for (const prod of this.products()) {
-        if (prod.active === false || groupedMap.has(prod.id)) {
-          continue;
-        }
-        if ((aggregatedStockMap.get(prod.id) ?? 0) > 0) {
-          continue;
-        }
-        const unit = prod.quStockId ? unitMap.get(prod.quStockId) : undefined;
-        const defaultLoc = prod.defaultLocationId ? locMap.get(prod.defaultLocationId) : undefined;
-        cardItems.push({
-          id: prod.id,
-          productId: prod.id,
-          productName: prod.name || 'Unknown Product',
-          productPictureFileName: prod.pictureFileNames?.[0] ?? null,
-          productGroupId: prod.productGroupId ?? null,
-          totalAmount: 0,
-          quName: unit?.name || null,
-          bestBeforeDate: null,
-          urgency: 'out_of_stock',
-          isOpen: false,
-          openedCount: 0,
-          locationName: defaultLoc?.name || 'No location',
-          locationIds: [],
-          isOutOfStock: true,
-          primaryStockItem: null,
-          batches: [],
-        });
+    for (const prod of this.products()) {
+      if (prod.active === false || groupedMap.has(prod.id)) {
+        continue;
       }
+      if ((aggregatedStockMap.get(prod.id) ?? 0) > 0) {
+        continue;
+      }
+      const unit = prod.quStockId ? unitMap.get(prod.quStockId) : undefined;
+      const defaultLoc = prod.defaultLocationId ? locMap.get(prod.defaultLocationId) : undefined;
+      cardItems.push({
+        id: prod.id,
+        productId: prod.id,
+        productName: prod.name || 'Unknown Product',
+        productPictureFileName: prod.pictureFileNames?.[0] ?? null,
+        productGroupId: prod.productGroupId ?? null,
+        totalAmount: 0,
+        quName: unit?.name || null,
+        bestBeforeDate: null,
+        urgency: 'out_of_stock',
+        isOpen: false,
+        openedCount: 0,
+        locationName: defaultLoc?.name || 'No location',
+        locationIds: [],
+        isOutOfStock: true,
+        primaryStockItem: null,
+        batches: [],
+      });
     }
 
     if (this.selectedGroupId) {
@@ -403,6 +411,30 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
 
     if (this.selectedLocationId) {
       cardItems = cardItems.filter((i) => i.locationIds.includes(this.selectedLocationId));
+    }
+
+    if (this.selectedStoreId) {
+      cardItems = cardItems.filter((i) => {
+        const prod = prodMap.get(i.productId);
+        return (
+          prod?.defaultStoreId === this.selectedStoreId ||
+          Boolean(prod?.stores?.some((ps) => ps.storeId === this.selectedStoreId))
+        );
+      });
+    }
+
+    if (this.selectedAisle) {
+      const targetAisle = this.selectedAisle.toLowerCase();
+      cardItems = cardItems.filter((i) => {
+        const prod = prodMap.get(i.productId);
+        return Boolean(
+          prod?.stores?.some(
+            (ps) =>
+              (!this.selectedStoreId || ps.storeId === this.selectedStoreId) &&
+              (ps.aisle || '').toLowerCase() === targetAisle,
+          ),
+        );
+      });
     }
 
     if (this.selectedStatus === 'due') {

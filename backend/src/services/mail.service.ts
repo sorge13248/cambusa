@@ -249,6 +249,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
           const cid = `prod-img-${prod.id}`;
           try {
             const jpegBuffer = await sharp(localPath)
+              .rotate()
               .resize(120, 120, { fit: 'cover' })
               .jpeg({ quality: 85 })
               .toBuffer();

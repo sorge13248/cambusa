@@ -1,12 +1,15 @@
 import './load-env.js';
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { resolveDatabasePath } from './load-env.js';
 import { BearerJwtGuard } from './common/auth/bearer-jwt.guard.js';
 import { HouseholdMemberGuard } from './common/household/household-member.guard.js';
+import { MaintenanceGuard } from './common/maintenance/maintenance.guard.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { CatalogsController } from './controllers/catalogs.controller.js';
 import { HealthController } from './controllers/health.controller.js';
+import { MaintenanceController } from './controllers/maintenance.controller.js';
 import { HouseholdsController } from './controllers/households.controller.js';
 import { ProductsController } from './controllers/products.controller.js';
 import { SavedFiltersController } from './controllers/saved-filters.controller.js';
@@ -53,6 +56,9 @@ import { NextService } from './services/next.service.js';
 import { MailService } from './services/mail.service.js';
 import { MealieService } from './services/mealie.service.js';
 import { PlannerService } from './services/planner.service.js';
+import { MaintenanceService } from './services/maintenance.service.js';
+import { BackupService } from './services/backup.service.js';
+import { BackupSchedulerService } from './services/backup-scheduler.service.js';
 
 const ENTITIES = [
   User,
@@ -97,6 +103,7 @@ const ENTITIES = [
   ],
   controllers: [
     HealthController,
+    MaintenanceController,
     AuthController,
     HouseholdsController,
     CatalogsController,
@@ -124,8 +131,15 @@ const ENTITIES = [
     MailService,
     MealieService,
     PlannerService,
+    MaintenanceService,
+    BackupService,
+    BackupSchedulerService,
     BearerJwtGuard,
     HouseholdMemberGuard,
+    {
+      provide: APP_GUARD,
+      useClass: MaintenanceGuard,
+    },
   ],
   exports: [
     UsersService,
@@ -139,6 +153,8 @@ const ENTITIES = [
     ProfileService,
     NextService,
     MailService,
+    MaintenanceService,
+    BackupService,
     BearerJwtGuard,
     HouseholdMemberGuard,
   ],

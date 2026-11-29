@@ -1,7 +1,7 @@
 {
   "name": "cambusa",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "start:frontend": "npm --prefix frontend run start",
@@ -9,6 +9,7 @@
     "build": "npm --prefix frontend run build && npm --prefix backend run build",
     "test": "npm --prefix frontend run test && npm --prefix backend run test",
     "lint": "npm --prefix backend run lint",
+    "cli": "npm --prefix backend run cli --",
     "migrate:grocy": "./backend/node_modules/.bin/tsx --tsconfig backend/tsconfig.json backend/src/database/migrate-grocy.ts"
   }
 }

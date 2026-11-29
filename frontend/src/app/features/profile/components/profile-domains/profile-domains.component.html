@@ -5,6 +5,7 @@
       [tabs]="domainTabs"
       [(activeTabId)]="activeDomainTab"
       variant="subtle"
+      [wrap]="true"
     ></app-tabview>
   </div>
 
@@ -40,8 +41,42 @@
                 <div class="store-item-header">
                   <h4 class="store-name">{{ s.name }}</h4>
                   <div class="store-actions">
-                    <button type="button" class="btn btn-secondary-outline btn-xs" (click)="openEditStoreModal(s)">Edit</button>
-                    <button type="button" class="btn btn-danger-outline btn-xs" (click)="deleteStore(s.id)">Delete</button>
+                    <a
+                      class="btn btn-secondary-outline btn-xs btn-icon-link"
+                      [routerLink]="['/pantry']"
+                      [queryParams]="{ store: s.id }"
+                      title="View in Pantry"
+                      aria-label="View in Pantry"
+                    >
+                      <svg lucideBoxes [size]="13"></svg>
+                    </a>
+                    <a
+                      class="btn btn-secondary-outline btn-xs btn-icon-link"
+                      [routerLink]="['/products']"
+                      [queryParams]="{ store: s.id }"
+                      title="View in Products"
+                      aria-label="View in Products"
+                    >
+                      <svg lucideTag [size]="13"></svg>
+                    </a>
+                    <button
+                      type="button"
+                      class="btn btn-secondary-outline btn-xs"
+                      (click)="openEditStoreModal(s)"
+                      title="Edit store"
+                      aria-label="Edit store"
+                    >
+                      <svg lucidePencil [size]="12"></svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline btn-xs"
+                      (click)="deleteStore(s.id)"
+                      title="Delete store"
+                      aria-label="Delete store"
+                    >
+                      <svg lucideTrash2 [size]="13"></svg>
+                    </button>
                   </div>
                 </div>
                 @if (s.description) {
@@ -169,11 +204,30 @@
 
                     <div class="aisle-actions">
                       @if (editingAisleId() !== aisle.id) {
+                        <a
+                          class="btn btn-secondary-outline btn-xs btn-icon-link"
+                          [routerLink]="['/pantry']"
+                          [queryParams]="{ store: selectedAisleStoreId(), aisle: aisle.name }"
+                          title="View in Pantry"
+                          aria-label="View in Pantry"
+                        >
+                          <svg lucideBoxes [size]="13"></svg>
+                        </a>
+                        <a
+                          class="btn btn-secondary-outline btn-xs btn-icon-link"
+                          [routerLink]="['/products']"
+                          [queryParams]="{ store: selectedAisleStoreId(), aisle: aisle.name }"
+                          title="View in Products"
+                          aria-label="View in Products"
+                        >
+                          <svg lucideTag [size]="13"></svg>
+                        </a>
                         <button
                           type="button"
                           class="btn btn-secondary-outline btn-xs"
                           (click)="startAisleEdit(aisle)"
                           title="Rename aisle"
+                          aria-label="Rename aisle"
                         >
                           <svg lucidePencil [size]="12"></svg>
                         </button>
@@ -182,6 +236,7 @@
                           class="btn btn-danger-outline btn-xs"
                           (click)="deleteAisle(aisle.id)"
                           title="Delete aisle"
+                          aria-label="Delete aisle"
                         >
                           <svg lucideTrash2 [size]="13"></svg>
                         </button>
@@ -290,6 +345,244 @@
                     </button>
                   </div>
                 </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Domain 3: Storage Locations -->
+  @if (activeDomainTab() === 'locations') {
+    <div class="card glass-card domain-card">
+      <div class="card-header domain-header">
+        <div class="header-left">
+          <div class="card-icon"><svg lucideMapPin [size]="20"></svg></div>
+          <div>
+            <h2 class="card-title">Storage Locations</h2>
+            <p class="card-subtitle">Manage storage locations (pantry, fridge, freezer, cellar) for your household inventory</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" (click)="openAddLocationModal()">
+          + Add Location
+        </button>
+      </div>
+
+      <div class="card-body">
+        @if (locations().length === 0) {
+          <div class="empty-state">
+            <span class="empty-icon"><svg lucideMapPin [size]="32"></svg></span>
+            <p>No storage locations defined yet.</p>
+            <button type="button" class="btn btn-primary btn-sm" (click)="openAddLocationModal()">
+              Add your first location
+            </button>
+          </div>
+        } @else {
+          <div class="stores-grid">
+            @for (loc of locations(); track loc.id) {
+              <div class="store-item-card">
+                <div class="store-item-header">
+                  <div class="domain-title-wrap">
+                    <h4 class="store-name">{{ loc.name }}</h4>
+                    @if (loc.isFreezer) {
+                      <span class="freezer-badge" title="Freezer location">
+                        <svg lucideSnowflake [size]="12"></svg>
+                        Freezer
+                      </span>
+                    }
+                  </div>
+                  <div class="store-actions">
+                    <a
+                      class="btn btn-secondary-outline btn-xs btn-icon-link"
+                      [routerLink]="['/pantry']"
+                      [queryParams]="{ location: loc.id }"
+                      title="View in Pantry"
+                      aria-label="View in Pantry"
+                    >
+                      <svg lucideBoxes [size]="13"></svg>
+                    </a>
+                    <a
+                      class="btn btn-secondary-outline btn-xs btn-icon-link"
+                      [routerLink]="['/products']"
+                      [queryParams]="{ location: loc.id }"
+                      title="View in Products"
+                      aria-label="View in Products"
+                    >
+                      <svg lucideTag [size]="13"></svg>
+                    </a>
+                    <button
+                      type="button"
+                      class="btn btn-secondary-outline btn-xs"
+                      (click)="openEditLocationModal(loc)"
+                      title="Edit location"
+                      aria-label="Edit location"
+                    >
+                      <svg lucidePencil [size]="12"></svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline btn-xs"
+                      (click)="deleteLocation(loc.id)"
+                      title="Delete location"
+                      aria-label="Delete location"
+                    >
+                      <svg lucideTrash2 [size]="13"></svg>
+                    </button>
+                  </div>
+                </div>
+                @if (loc.description) {
+                  <p class="store-desc">{{ loc.description }}</p>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Domain 4: Quantity Units -->
+  @if (activeDomainTab() === 'units') {
+    <div class="card glass-card domain-card">
+      <div class="card-header domain-header">
+        <div class="header-left">
+          <div class="card-icon"><svg lucideScale [size]="20"></svg></div>
+          <div>
+            <h2 class="card-title">Quantity Units</h2>
+            <p class="card-subtitle">Manage units of measurement used for products, stock quantities, and shopping lists</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" (click)="openAddUnitModal()">
+          + Add Unit
+        </button>
+      </div>
+
+      <div class="card-body">
+        @if (units().length === 0) {
+          <div class="empty-state">
+            <span class="empty-icon"><svg lucideScale [size]="32"></svg></span>
+            <p>No quantity units defined yet.</p>
+            <button type="button" class="btn btn-primary btn-sm" (click)="openAddUnitModal()">
+              Add your first unit
+            </button>
+          </div>
+        } @else {
+          <div class="stores-grid">
+            @for (u of units(); track u.id) {
+              <div class="store-item-card">
+                <div class="store-item-header">
+                  <div class="domain-title-wrap">
+                    <h4 class="store-name">{{ u.name }}</h4>
+                    @if (u.namePlural) {
+                      <span class="unit-plural">(plural: {{ u.namePlural }})</span>
+                    }
+                  </div>
+                  <div class="store-actions">
+                    <button
+                      type="button"
+                      class="btn btn-secondary-outline btn-xs"
+                      (click)="openEditUnitModal(u)"
+                      title="Edit unit"
+                      aria-label="Edit unit"
+                    >
+                      <svg lucidePencil [size]="12"></svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline btn-xs"
+                      (click)="deleteUnit(u.id)"
+                      title="Delete unit"
+                      aria-label="Delete unit"
+                    >
+                      <svg lucideTrash2 [size]="13"></svg>
+                    </button>
+                  </div>
+                </div>
+                @if (u.description) {
+                  <p class="store-desc">{{ u.description }}</p>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Domain 5: Product Groups -->
+  @if (activeDomainTab() === 'groups') {
+    <div class="card glass-card domain-card">
+      <div class="card-header domain-header">
+        <div class="header-left">
+          <div class="card-icon"><svg lucideLayers [size]="20"></svg></div>
+          <div>
+            <h2 class="card-title">Product Groups</h2>
+            <p class="card-subtitle">Organize products into categories such as Dairy, Pantry Staples, Beverages, or Cleaning</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" (click)="openAddGroupModal()">
+          + Add Group
+        </button>
+      </div>
+
+      <div class="card-body">
+        @if (groups().length === 0) {
+          <div class="empty-state">
+            <span class="empty-icon"><svg lucideLayers [size]="32"></svg></span>
+            <p>No product groups defined yet.</p>
+            <button type="button" class="btn btn-primary btn-sm" (click)="openAddGroupModal()">
+              Add your first group
+            </button>
+          </div>
+        } @else {
+          <div class="stores-grid">
+            @for (g of groups(); track g.id) {
+              <div class="store-item-card">
+                <div class="store-item-header">
+                  <h4 class="store-name">{{ g.name }}</h4>
+                  <div class="store-actions">
+                    <a
+                      class="btn btn-secondary-outline btn-xs btn-icon-link"
+                      [routerLink]="['/pantry']"
+                      [queryParams]="{ group: g.id }"
+                      title="View in Pantry"
+                      aria-label="View in Pantry"
+                    >
+                      <svg lucideBoxes [size]="13"></svg>
+                    </a>
+                    <a
+                      class="btn btn-secondary-outline btn-xs btn-icon-link"
+                      [routerLink]="['/products']"
+                      [queryParams]="{ group: g.id }"
+                      title="View in Products"
+                      aria-label="View in Products"
+                    >
+                      <svg lucideTag [size]="13"></svg>
+                    </a>
+                    <button
+                      type="button"
+                      class="btn btn-secondary-outline btn-xs"
+                      (click)="openEditGroupModal(g)"
+                      title="Edit product group"
+                      aria-label="Edit product group"
+                    >
+                      <svg lucidePencil [size]="12"></svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline btn-xs"
+                      (click)="deleteGroup(g.id)"
+                      title="Delete product group"
+                      aria-label="Delete product group"
+                    >
+                      <svg lucideTrash2 [size]="13"></svg>
+                    </button>
+                  </div>
+                </div>
+                @if (g.description) {
+                  <p class="store-desc">{{ g.description }}</p>
+                }
               </div>
             }
           </div>
@@ -481,6 +774,175 @@
           (click)="saveCustomField()"
         >
           {{ editingCustomFieldId() ? 'Save Changes' : 'Create Field' }}
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Add/Edit Location Modal Dialog -->
+  @if (isLocationModalOpen()) {
+    <div class="modal-backdrop" (click)="closeLocationModal()"></div>
+    <div class="custom-modal glass-modal" role="dialog" aria-modal="true" aria-labelledby="location-modal-title">
+      <div class="modal-header">
+        <h3 id="location-modal-title" class="modal-title">{{ editingLocationId() ? 'Edit Location' : 'New Location' }}</h3>
+        <button type="button" class="btn-close" (click)="closeLocationModal()" aria-label="Close dialog">
+          <svg lucideX [size]="14"></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="locationNameInput" class="form-label">Location Name *</label>
+          <input
+            id="locationNameInput"
+            type="text"
+            class="form-input"
+            placeholder="e.g. Pantry, Fridge, Chest Freezer, Cellar"
+            [ngModel]="locationName()"
+            (ngModelChange)="locationName.set($event)"
+            autofocus
+          />
+        </div>
+        <div class="form-group">
+          <label for="locationDescInput" class="form-label">Description</label>
+          <textarea
+            id="locationDescInput"
+            class="form-input"
+            rows="3"
+            placeholder="Optional notes about this storage location"
+            [ngModel]="locationDescription()"
+            (ngModelChange)="locationDescription.set($event)"
+          ></textarea>
+        </div>
+        <div class="form-group">
+          <label class="cf-checkbox-row" for="locationFreezerInput">
+            <input
+              id="locationFreezerInput"
+              type="checkbox"
+              [ngModel]="locationIsFreezer()"
+              (ngModelChange)="locationIsFreezer.set($event)"
+            />
+            <span>This is a freezer location</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeLocationModal()">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="!locationName().trim()"
+          (click)="saveLocation()"
+        >
+          {{ editingLocationId() ? 'Save Changes' : 'Create Location' }}
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Add/Edit Quantity Unit Modal Dialog -->
+  @if (isUnitModalOpen()) {
+    <div class="modal-backdrop" (click)="closeUnitModal()"></div>
+    <div class="custom-modal glass-modal" role="dialog" aria-modal="true" aria-labelledby="unit-modal-title">
+      <div class="modal-header">
+        <h3 id="unit-modal-title" class="modal-title">{{ editingUnitId() ? 'Edit Quantity Unit' : 'New Quantity Unit' }}</h3>
+        <button type="button" class="btn-close" (click)="closeUnitModal()" aria-label="Close dialog">
+          <svg lucideX [size]="14"></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="unitNameInput" class="form-label">Unit Name (Singular) *</label>
+          <input
+            id="unitNameInput"
+            type="text"
+            class="form-input"
+            placeholder="e.g. Bottle, Pack, Kilogram, Liter"
+            [ngModel]="unitName()"
+            (ngModelChange)="unitName.set($event)"
+            autofocus
+          />
+        </div>
+        <div class="form-group">
+          <label for="unitPluralInput" class="form-label">Plural Name</label>
+          <input
+            id="unitPluralInput"
+            type="text"
+            class="form-input"
+            placeholder="e.g. Bottles, Packs, Kilograms, Liters"
+            [ngModel]="unitNamePlural()"
+            (ngModelChange)="unitNamePlural.set($event)"
+          />
+        </div>
+        <div class="form-group">
+          <label for="unitDescInput" class="form-label">Description</label>
+          <textarea
+            id="unitDescInput"
+            class="form-input"
+            rows="3"
+            placeholder="Optional notes or conversion hints"
+            [ngModel]="unitDescription()"
+            (ngModelChange)="unitDescription.set($event)"
+          ></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeUnitModal()">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="!unitName().trim()"
+          (click)="saveUnit()"
+        >
+          {{ editingUnitId() ? 'Save Changes' : 'Create Unit' }}
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Add/Edit Product Group Modal Dialog -->
+  @if (isGroupModalOpen()) {
+    <div class="modal-backdrop" (click)="closeGroupModal()"></div>
+    <div class="custom-modal glass-modal" role="dialog" aria-modal="true" aria-labelledby="group-modal-title">
+      <div class="modal-header">
+        <h3 id="group-modal-title" class="modal-title">{{ editingGroupId() ? 'Edit Product Group' : 'New Product Group' }}</h3>
+        <button type="button" class="btn-close" (click)="closeGroupModal()" aria-label="Close dialog">
+          <svg lucideX [size]="14"></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="groupNameInput" class="form-label">Group Name *</label>
+          <input
+            id="groupNameInput"
+            type="text"
+            class="form-input"
+            placeholder="e.g. Dairy, Pantry Staples, Beverages"
+            [ngModel]="groupName()"
+            (ngModelChange)="groupName.set($event)"
+            autofocus
+          />
+        </div>
+        <div class="form-group">
+          <label for="groupDescInput" class="form-label">Description</label>
+          <textarea
+            id="groupDescInput"
+            class="form-input"
+            rows="3"
+            placeholder="Optional description for this product group"
+            [ngModel]="groupDescription()"
+            (ngModelChange)="groupDescription.set($event)"
+          ></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeGroupModal()">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="!groupName().trim()"
+          (click)="saveGroup()"
+        >
+          {{ editingGroupId() ? 'Save Changes' : 'Create Group' }}
         </button>
       </div>
     </div>

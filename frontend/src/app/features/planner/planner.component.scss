@@ -74,6 +74,26 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 6px 10px;
+
+  .btn.is-drag-hover-active {
+    animation: planner-nav-drag-blink 0.5s ease-in-out infinite;
+    border-color: var(--primary);
+    color: var(--primary);
+    background-color: var(--primary-light);
+  }
+}
+
+@keyframes planner-nav-drag-blink {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
+  }
+
+  50% {
+    opacity: 0.45;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.25);
+  }
 }
 
 .week-range-label {

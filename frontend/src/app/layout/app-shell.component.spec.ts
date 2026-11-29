@@ -4,8 +4,11 @@ import { AppShellComponent } from './app-shell.component.js';
 import { AuthService } from '../core/auth.service.js';
 import { SyncService } from '../core/sync.service.js';
 import { PwaUpdateService } from '../core/pwa-update.service.js';
-import { provideRouter } from '@angular/router';
-import { signal } from '@angular/core';
+import { provideRouter, Router } from '@angular/router';
+import { Component, signal } from '@angular/core';
+
+@Component({ standalone: true, template: '' })
+class DummyRouteComponent {}
 
 describe('AppShellComponent', () => {
   let component: AppShellComponent;
@@ -44,7 +47,11 @@ describe('AppShellComponent', () => {
     await TestBed.configureTestingModule({
       imports: [AppShellComponent],
       providers: [
-        provideRouter([]),
+        provideRouter([
+          { path: 'default-route', component: DummyRouteComponent },
+          { path: 'enabled-route', component: DummyRouteComponent, data: { showQuickActions: true } },
+          { path: 'disabled-route', component: DummyRouteComponent, data: { showQuickActions: false } },
+        ]),
         { provide: AuthService, useValue: mockAuthService },
         { provide: SyncService, useValue: mockSyncService },
         { provide: PwaUpdateService, useValue: mockPwaUpdateService },
@@ -137,5 +144,26 @@ describe('AppShellComponent', () => {
 
     btn?.click();
     expect(mockPwaUpdateService.promptUpdate).toHaveBeenCalled();
+  });
+
+  it('should hide quick actions footer by default and show it only when route data.showQuickActions is true', async () => {
+    const router = TestBed.inject(Router);
+    expect(component.showQuickActions()).toBe(false);
+    expect(fixture.nativeElement.querySelector('app-quick-actions-footer')).toBeNull();
+
+    await router.navigateByUrl('/default-route');
+    fixture.detectChanges();
+    expect(component.showQuickActions()).toBe(false);
+    expect(fixture.nativeElement.querySelector('app-quick-actions-footer')).toBeNull();
+
+    await router.navigateByUrl('/enabled-route');
+    fixture.detectChanges();
+    expect(component.showQuickActions()).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-quick-actions-footer')).toBeTruthy();
+
+    await router.navigateByUrl('/disabled-route');
+    fixture.detectChanges();
+    expect(component.showQuickActions()).toBe(false);
+    expect(fixture.nativeElement.querySelector('app-quick-actions-footer')).toBeNull();
   });
 });

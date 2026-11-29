@@ -106,17 +106,28 @@ describe('PantryInventoryGridComponent', () => {
     expect(component.filteredStock()[0].productId).toBe('p3');
   });
 
-  it('should not show out-of-stock products in picker mode', () => {
+  it('should show active out-of-stock products in picker mode with is-out-of-stock class and badge and emit on click', () => {
     fixture.componentRef.setInput('mode', 'picker');
     fixture.componentRef.setInput('products', [
       ...mockProducts,
       { id: 'p3', name: 'Olive Oil', active: true },
+      { id: 'p4', name: 'Archived Sauce', active: false },
     ]);
     fixture.detectChanges();
 
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelectorAll('.stock-card').length).toBe(2);
-    expect(el.querySelectorAll('.stock-card.is-out-of-stock').length).toBe(0);
+    expect(el.querySelectorAll('.stock-card').length).toBe(3);
+
+    const outOfStockCards = el.querySelectorAll('.stock-card.is-out-of-stock');
+    expect(outOfStockCards.length).toBe(1);
+    expect(outOfStockCards[0].textContent).toContain('Olive Oil');
+    expect(outOfStockCards[0].querySelector('.badge-out-of-stock')?.textContent?.trim()).toBe('Out of stock');
+
+    const spy = vi.fn();
+    component.cardSelected.subscribe(spy);
+    (outOfStockCards[0] as HTMLElement).click();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].productId).toBe('p3');
   });
 
   it('should not mark a parent product as out of stock when a child or grandchild has stock', () => {
