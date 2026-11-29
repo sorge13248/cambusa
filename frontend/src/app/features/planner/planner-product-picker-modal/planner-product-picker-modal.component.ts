@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { LucideX } from '@lucide/angular';
 import {
@@ -31,7 +31,9 @@ export interface PlannerProductPickerModalData {
   savedFilters: SavedFilter[];
   expiringSoonDays: number;
   initialProductIds?: string[];
+  initialEntries?: MealPlanEntry[];
   onEntryAdded?: (entry: MealPlanEntry) => void;
+  onEntryRemoved?: (entryId: string) => void;
 }
 
 @Component({
@@ -46,21 +48,71 @@ export class PlannerProductPickerModalComponent {
   private readonly dialogRef = inject(DialogRef);
   private readonly api = inject(ApiService);
 
-  readonly selectedProductIds = signal<string[]>(this.data.initialProductIds ? [...this.data.initialProductIds] : []);
+  private readonly entries = signal<MealPlanEntry[]>(this.data.initialEntries ? [...this.data.initialEntries] : []);
+  private readonly fallbackSelectedIds = signal<string[]>(
+    this.data.initialEntries
+      ? []
+      : this.data.initialProductIds
+        ? [...this.data.initialProductIds]
+        : [],
+  );
+  private readonly sessionAddedEntryIds = new Set<string>();
+  private readonly pendingProductIds = new Set<string>();
+
+  readonly selectedProductIds = computed<string[]>(() => {
+    const ids = new Set<string>(this.fallbackSelectedIds());
+    for (const entry of this.entries()) {
+      ids.add(entry.productId);
+    }
+    return Array.from(ids);
+  });
   readonly addedCount = signal<number>(0);
 
   async onProductPicked(card: PantryCardItem): Promise<void> {
-    const entry = await this.api.addMealPlanEntry({
-      date: this.data.date,
-      mealSlot: this.data.mealSlot,
-      productId: card.productId,
-    });
-
-    if (!this.selectedProductIds().includes(card.productId)) {
-      this.selectedProductIds.update((ids) => [...ids, card.productId]);
+    if (this.pendingProductIds.has(card.productId)) {
+      return;
     }
-    this.addedCount.update((c) => c + 1);
-    this.data.onEntryAdded?.(entry);
+
+    this.pendingProductIds.add(card.productId);
+    try {
+      const existingEntries = this.entries().filter((e) => e.productId === card.productId);
+      if (existingEntries.length > 0) {
+        let removedSessionEntries = 0;
+        for (const entry of existingEntries) {
+          await this.api.deleteMealPlanEntry(entry.id);
+          if (this.sessionAddedEntryIds.delete(entry.id)) {
+            removedSessionEntries += 1;
+          }
+          this.data.onEntryRemoved?.(entry.id);
+        }
+
+        const removedIds = new Set(existingEntries.map((e) => e.id));
+        this.entries.update((list) => list.filter((e) => !removedIds.has(e.id)));
+        this.fallbackSelectedIds.update((ids) => ids.filter((id) => id !== card.productId));
+        if (removedSessionEntries > 0) {
+          this.addedCount.update((c) => Math.max(0, c - removedSessionEntries));
+        }
+        return;
+      }
+
+      if (this.fallbackSelectedIds().includes(card.productId)) {
+        this.fallbackSelectedIds.update((ids) => ids.filter((id) => id !== card.productId));
+        return;
+      }
+
+      const entry = await this.api.addMealPlanEntry({
+        date: this.data.date,
+        mealSlot: this.data.mealSlot,
+        productId: card.productId,
+      });
+
+      this.entries.update((list) => [...list, entry]);
+      this.sessionAddedEntryIds.add(entry.id);
+      this.addedCount.update((c) => c + 1);
+      this.data.onEntryAdded?.(entry);
+    } finally {
+      this.pendingProductIds.delete(card.productId);
+    }
   }
 
   close(): void {

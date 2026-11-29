@@ -25,12 +25,37 @@
       </button>
 
       <div class="week-controls">
-        <button type="button" class="btn btn-secondary btn-sm" (click)="previousWeek()" title="Previous week">
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          [class.is-drag-hover-active]="dragHoveredNavAction() === 'previous'"
+          (click)="previousWeek()"
+          (mouseenter)="onNavDragEnter('previous')"
+          (mouseleave)="onNavDragLeave('previous')"
+          title="Previous week"
+        >
           <svg lucideChevronLeft [size]="16"></svg>
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" (click)="goToToday()">Today</button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          [class.is-drag-hover-active]="dragHoveredNavAction() === 'today'"
+          (click)="goToToday()"
+          (mouseenter)="onNavDragEnter('today')"
+          (mouseleave)="onNavDragLeave('today')"
+        >
+          Today
+        </button>
         <span class="week-range-label">{{ weekRangeLabel() }}</span>
-        <button type="button" class="btn btn-secondary btn-sm" (click)="nextWeek()" title="Next week">
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          [class.is-drag-hover-active]="dragHoveredNavAction() === 'next'"
+          (click)="nextWeek()"
+          (mouseenter)="onNavDragEnter('next')"
+          (mouseleave)="onNavDragLeave('next')"
+          title="Next week"
+        >
           <svg lucideChevronRight [size]="16"></svg>
         </button>
       </div>
@@ -50,7 +75,7 @@
         <!-- Header Row -->
         <div class="calendar-corner calendar-corner-icon" aria-hidden="true"></div>
         <div class="calendar-corner calendar-corner-label">Meal</div>
-        @for (day of weekDays(); track day.date) {
+        @for (day of weekDays(); track $index) {
           <div
             class="day-header"
             [class.is-today]="day.isToday"
@@ -93,7 +118,7 @@
             <span class="slot-label">{{ slot.label }}</span>
           </div>
 
-          @for (day of weekDays(); track day.date) {
+          @for (day of weekDays(); track $index; let colIndex = $index) {
             <div
               role="button"
               tabindex="0"
@@ -111,7 +136,7 @@
               (keydown.enter)="openSlotModal(day, slot)"
               (keydown.space)="$event.preventDefault(); openSlotModal(day, slot)"
             >
-              @let items = getCellEntries(day.date, slot.key);
+              @let items = getRenderCellEntries(day.date, slot.key, colIndex);
               @if (items.length > 0) {
                 <div class="cell-items">
                   @for (item of items; track item.entry.id) {
@@ -121,6 +146,8 @@
                       cdkDrag
                       [cdkDragData]="item"
                       [cdkDragDisabled]="!isDesktop()"
+                      (cdkDragStarted)="onChipDragStarted(item, colIndex, slot.key)"
+                      (cdkDragEnded)="onChipDragEnded()"
                       [cdkContextMenuTriggerFor]="itemContextMenu"
                       [cdkContextMenuTriggerData]="{ $implicit: item }"
                     >
@@ -160,6 +187,8 @@
       [configuredDays]="expiringSoonDays()"
       layout="stacked"
       [draggable]="isDesktop()"
+      (dragStarted)="onAlertDragStarted()"
+      (dragEnded)="onAlertDragEnded()"
       (itemSelected)="openAlertProductActionModal($event)"
     ></app-expiration-alerts>
   </app-sidebar>

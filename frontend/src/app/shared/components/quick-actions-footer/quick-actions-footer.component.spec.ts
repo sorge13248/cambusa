@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { QuickActionsFooterComponent } from './quick-actions-footer.component.js';
 import { PantryQuickConsumeModalComponent } from '../../../features/pantry/pantry-quick-consume-modal/pantry-quick-consume-modal.component.js';
 import { PantryAddItemModalComponent } from '../../../features/pantry/pantry-add-item-modal/pantry-add-item-modal.component.js';
+import { SyncService } from '../../../core/sync.service.js';
 
 describe('QuickActionsFooterComponent', () => {
   let component: QuickActionsFooterComponent;
@@ -14,12 +15,16 @@ describe('QuickActionsFooterComponent', () => {
       closed: of({}),
     }),
   };
+  const mockSyncService = {
+    notifyDataRefreshed: vi.fn(),
+  };
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [QuickActionsFooterComponent],
       providers: [
         { provide: Dialog, useValue: mockDialog },
+        { provide: SyncService, useValue: mockSyncService },
       ],
     }).compileComponents();
 
@@ -32,15 +37,16 @@ describe('QuickActionsFooterComponent', () => {
     vi.clearAllMocks();
   });
 
-  it('should open PantryQuickConsumeModalComponent on openQuickConsume', () => {
-    component.openQuickConsume();
+  it('should open PantryQuickConsumeModalComponent on openQuickConsume', async () => {
+    await component.openQuickConsume();
     expect(mockDialog.open).toHaveBeenCalledWith(PantryQuickConsumeModalComponent, {
       disableClose: true,
     });
+    expect(mockSyncService.notifyDataRefreshed).toHaveBeenCalled();
   });
 
-  it('should open PantryAddItemModalComponent on openQuickPurchase', () => {
-    component.openQuickPurchase();
+  it('should open PantryAddItemModalComponent on openQuickPurchase', async () => {
+    await component.openQuickPurchase();
     expect(mockDialog.open).toHaveBeenCalledWith(PantryAddItemModalComponent, {
       disableClose: true,
       data: {
@@ -48,5 +54,6 @@ describe('QuickActionsFooterComponent', () => {
         startWithScanner: true,
       },
     });
+    expect(mockSyncService.notifyDataRefreshed).toHaveBeenCalled();
   });
 });

@@ -129,7 +129,11 @@
       >
         @for (photo of photos(); track photo.url; let i = $index) {
           <div cdkDrag class="photo-card">
-            <img [src]="photo.url" [alt]="'Photo ' + (i + 1)" />
+            <img
+              [src]="photo.url"
+              [alt]="'Photo ' + (i + 1)"
+              [style.transform]="photo.rotation ? 'rotate(' + photo.rotation + 'deg)' : null"
+            />
             @if (i === 0) {
               <span class="primary-badge">★ Primary</span>
             }
@@ -144,9 +148,20 @@
                   <circle cx="8" cy="14" r="1.5" />
                 </svg>
               </div>
-              <button type="button" class="btn-delete-photo" (click)="removePhoto(i)" title="Remove photo" aria-label="Remove photo">
-                <svg lucideX [size]="14"></svg>
-              </button>
+              <div class="photo-actions">
+                <button
+                  type="button"
+                  class="btn-rotate-photo"
+                  (click)="rotatePhoto(i); $event.stopPropagation()"
+                  title="Rotate 90° clockwise"
+                  aria-label="Rotate photo"
+                >
+                  <svg lucideRotateCw [size]="12"></svg>
+                </button>
+                <button type="button" class="btn-delete-photo" (click)="removePhoto(i)" title="Remove photo" aria-label="Remove photo">
+                  <svg lucideX [size]="14"></svg>
+                </button>
+              </div>
             </div>
           </div>
         }

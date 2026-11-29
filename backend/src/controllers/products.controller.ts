@@ -154,12 +154,36 @@ export class ProductsController {
     @ActiveHousehold() householdId: string,
     @Param('id') id: string,
     @UploadedFile() file?: MulterUploadFile,
+    @Body('rotation') rotationRaw?: string,
   ) {
     if (!file?.buffer) {
       throw new NotFoundException('No file buffer provided');
     }
-    const fileName = await this.productsService.saveProductPicture(id, householdId, file.buffer);
+    const rotation = rotationRaw !== undefined ? Number(rotationRaw) : 0;
+    const fileName = await this.productsService.saveProductPicture(
+      id,
+      householdId,
+      file.buffer,
+      Number.isFinite(rotation) ? rotation : 0,
+    );
     return { fileName, url: `/api/products/pictures/${fileName}` };
+  }
+
+  @Post(':id/picture/:fileName/rotate')
+  @UseGuards(BearerJwtGuard, HouseholdMemberGuard)
+  async rotatePicture(
+    @ActiveHousehold() householdId: string,
+    @Param('id') id: string,
+    @Param('fileName') fileName: string,
+    @Body() body: { degrees?: number },
+  ) {
+    const degrees = body?.degrees !== undefined ? Number(body.degrees) : 90;
+    const result = await this.productsService.rotateProductPicture(id, householdId, fileName, degrees);
+    return {
+      fileName: result.fileName,
+      url: `/api/products/pictures/${result.fileName}`,
+      pictures: result.pictures,
+    };
   }
 
   @Delete(':id/picture/:fileName')

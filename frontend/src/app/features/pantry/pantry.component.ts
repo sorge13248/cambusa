@@ -5,6 +5,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service.js';
 import { AuthService } from '../../core/auth.service.js';
+import { SyncService } from '../../core/sync.service.js';
 import { compareByName } from '../../core/sorting.utils.js';
 import { UndoService } from '../../core/undo.service.js';
 import { calculateProductTotalStock } from '../../core/stock-utils.js';
@@ -25,7 +26,6 @@ import {
 import { PantryActionModalComponent } from './pantry-action-modal/pantry-action-modal.component.js';
 import { PantryAddItemModalComponent } from './pantry-add-item-modal/pantry-add-item-modal.component.js';
 import { StockItemEditorModalComponent } from './stock-item-editor-modal/stock-item-editor-modal.component.js';
-import { QuickActionsFooterComponent } from '../../shared/components/quick-actions-footer/quick-actions-footer.component.js';
 import {
   PantryCardItem,
   PantryInventoryGridComponent,
@@ -40,7 +40,6 @@ export type { PantryCardItem };
     CommonModule,
     FormsModule,
     PantryInventoryGridComponent,
-    QuickActionsFooterComponent,
     LucidePlus,
     LucideSave,
     LucideX,
@@ -51,8 +50,11 @@ export type { PantryCardItem };
 export class PantryComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly sync = inject(SyncService);
   private readonly dialog = inject(Dialog);
   private readonly undoService = inject(UndoService);
+
+  private lastSyncCount = 0;
 
   @ViewChild(PantryInventoryGridComponent) grid?: PantryInventoryGridComponent;
 
@@ -114,11 +116,23 @@ export class PantryComponent implements OnInit {
   }
 
   constructor() {
+    this.lastSyncCount = this.sync.onSyncCompleted();
+
     effect(() => {
       const hhId = this.auth.activeHouseholdId();
       if (hhId && hhId !== this.lastLoadedHouseholdId) {
         this.lastLoadedHouseholdId = hhId;
         untracked(() => this.loadData());
+      }
+    });
+
+    effect(() => {
+      const syncCount = this.sync.onSyncCompleted();
+      if (syncCount > this.lastSyncCount) {
+        this.lastSyncCount = syncCount;
+        if (untracked(() => this.auth.activeHouseholdId())) {
+          untracked(() => this.loadStock());
+        }
       }
     });
   }

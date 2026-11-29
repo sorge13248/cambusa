@@ -70,6 +70,7 @@ Represents an authenticated individual identified by OIDC subject claims.
 | `email` | VARCHAR | UNIQUE, NULLABLE | User email address |
 | `displayName` | VARCHAR | NOT NULL | Display name |
 | `pictureUrl` | VARCHAR | NULLABLE | Profile avatar image URL from OIDC identity provider |
+| `isAdmin` | BOOLEAN | NOT NULL, DEFAULT false | Database-level global administrator flag |
 | `createdAt` | DATETIME | NOT NULL | Record creation timestamp |
 | `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
 

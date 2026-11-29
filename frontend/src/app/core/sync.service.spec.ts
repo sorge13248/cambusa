@@ -90,6 +90,35 @@ describe('SyncService', () => {
     expect(await service.isHouseholdHydrated('hh-other')).toBe(false);
   });
 
+  it('wipes stale local cache and replaces with server snapshot when server returns fullReset after restore', async () => {
+    api.activeHouseholdId.set('hh-restore');
+    await offlineStorage.setMeta(service.getLastSyncKey('hh-restore'), '2026-01-10T00:00:00.000Z');
+    await offlineStorage.setMeta('syncEpoch_hh-restore', 'epoch-old');
+    await offlineStorage.saveProducts([
+      { id: 'p-stale', householdId: 'hh-restore', name: 'Stale Product', active: true } as any,
+    ]);
+
+    vi.spyOn(api, 'sync').mockResolvedValue({
+      syncedAt: '2026-01-11T00:00:00.000Z',
+      syncEpoch: 'epoch-new',
+      fullReset: true,
+      serverChanges: {
+        products: [{ id: 'p-restored', householdId: 'hh-restore', name: 'Restored Product', active: true }],
+        stock: [],
+        shoppingListItems: [],
+        catalogs: { units: [], groups: [], locations: [], stores: [], customFields: [] },
+      },
+      tombstones: [],
+    } as any);
+
+    const ok = await service.sync();
+    expect(ok).toBe(true);
+
+    const products = await offlineStorage.getProducts('hh-restore');
+    expect(products.map((p) => p.id)).toEqual(['p-restored']);
+    expect(await offlineStorage.getMeta('syncEpoch_hh-restore')).toBe('epoch-new');
+  });
+
   it('deduplicates concurrent sync calls for the same household', async () => {
     api.activeHouseholdId.set('hh-dedup');
     const syncApiSpy = vi.spyOn(api, 'sync').mockResolvedValue({
@@ -195,5 +224,49 @@ describe('SyncService', () => {
     const ok = await service.sync();
     expect(ok).toBe(true);
     expect(service.onSyncCompleted()).toBe(initialCount + 1);
+  });
+
+  it('should chain another sync when a deletion is enqueued while a sync is already in flight', async () => {
+    api.activeHouseholdId.set('hh-chain');
+    await offlineStorage.setMeta(service.getLastSyncKey('hh-chain'), '2026-01-01T00:00:00.000Z');
+
+    let resolveFirstSync!: (value: any) => void;
+    const firstSyncPromise = new Promise((resolve) => {
+      resolveFirstSync = resolve;
+    });
+
+    const syncSpy = vi
+      .spyOn(api, 'sync')
+      .mockImplementationOnce(() => firstSyncPromise as any)
+      .mockResolvedValueOnce({
+        syncedAt: '2026-01-02T00:00:00.000Z',
+        serverChanges: { products: [], stock: [], shoppingListItems: [], shoppingLists: [], catalogs: { units: [], groups: [], locations: [], stores: [] } },
+        tombstones: [{ entityType: 'product', entityId: 'prod-del-1', deletedAt: '2026-01-02T00:00:00.000Z' }],
+      } as any);
+
+    const runningSync = service.sync();
+
+    // Enqueue a product deletion while the first sync is still in flight
+    await offlineStorage.enqueue({ entity: 'product', action: 'delete', payload: { id: 'prod-del-1' } });
+    const secondCall = service.sync();
+
+    resolveFirstSync({
+      syncedAt: '2026-01-01T12:00:00.000Z',
+      serverChanges: { products: [], stock: [], shoppingListItems: [], shoppingLists: [], catalogs: { units: [], groups: [], locations: [], stores: [] } },
+      tombstones: [],
+    });
+
+    const [ok1, ok2] = await Promise.all([runningSync, secondCall]);
+    expect(ok1).toBe(true);
+    expect(ok2).toBe(true);
+    expect(syncSpy).toHaveBeenCalledTimes(2);
+    expect(syncSpy.mock.calls[1][0]).toEqual(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          deletions: [{ entityType: 'product', entityId: 'prod-del-1' }],
+        }),
+      }),
+    );
+    expect(await offlineStorage.getQueue()).toEqual([]);
   });
 });

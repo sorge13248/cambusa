@@ -34,6 +34,8 @@ RUN apt-get update \
 COPY --from=backend-build /app/backend/dist /app/backend/dist
 COPY --from=backend-build /app/backend/node_modules /app/backend/node_modules
 COPY backend/package*.json /app/backend/
+RUN chmod +x /app/backend/dist/cli.js \
+    && ln -s /app/backend/dist/cli.js /usr/local/bin/cambusa
 
 COPY --from=frontend-build /app/frontend/dist/frontend/browser/ /usr/share/nginx/html/
 

@@ -261,9 +261,13 @@ export class PlannerSlotModalComponent {
         units: this.data.units,
         savedFilters: this.data.savedFilters,
         expiringSoonDays: this.data.expiringSoonDays,
-        initialProductIds: this.entries().map((e) => e.productId),
+        initialEntries: this.entries(),
         onEntryAdded: (entry: MealPlanEntry) => {
           this.entries.update((list) => [...list, entry]);
+          this.modified = true;
+        },
+        onEntryRemoved: (entryId: string) => {
+          this.entries.update((list) => list.filter((e) => e.id !== entryId));
           this.modified = true;
         },
       },

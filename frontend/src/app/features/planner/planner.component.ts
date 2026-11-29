@@ -56,6 +56,15 @@ export interface CellEntryViewModel {
   initials: string;
 }
 
+export type PlannerNavAction = 'previous' | 'today' | 'next';
+
+interface ActiveChipDrag {
+  entry: MealPlanEntry;
+  viewModel: CellEntryViewModel;
+  sourceColIndex: number;
+  sourceSlot: MealSlot;
+}
+
 @Component({
   selector: 'app-planner',
   standalone: true,
@@ -92,6 +101,7 @@ export class PlannerComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly mealSlots: MealSlotConfig[] = MEAL_SLOTS;
+  static readonly NAV_DRAG_HOVER_DELAY_MS = 1000;
 
   readonly weekOffset = signal<number>(0);
   readonly entries = signal<MealPlanEntry[]>([]);
@@ -108,6 +118,11 @@ export class PlannerComponent implements OnInit {
   readonly hoveredCell = signal<{ date: string; mealSlot: MealSlot } | null>(null);
   readonly isDesktop = signal<boolean>(false);
   readonly isAlertsSidebarOpen = signal<boolean>(false);
+  readonly isDragging = signal<boolean>(false);
+  readonly dragHoveredNavAction = signal<PlannerNavAction | null>(null);
+
+  private readonly activeChipDrag = signal<ActiveChipDrag | null>(null);
+  private navHoverTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly alertsData = computed<NextResponseDto>(() =>
     this.api.computeNextDataLocally(this.stock(), this.products(), this.expiringSoonDays(), {
@@ -179,6 +194,7 @@ export class PlannerComponent implements OnInit {
 
   constructor() {
     this.lastSyncCounter = this.sync.onSyncCompleted();
+    this.destroyRef.onDestroy(() => this.clearNavHoverTimer());
 
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       const mql = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 769px)');
@@ -338,8 +354,105 @@ export class PlannerComponent implements OnInit {
     this.weekOffset.update((w) => w + 1);
   }
 
+  onChipDragStarted(item: CellEntryViewModel, colIndex: number, mealSlot: MealSlot): void {
+    this.isDragging.set(true);
+    this.activeChipDrag.set({
+      entry: item.entry,
+      viewModel: item,
+      sourceColIndex: colIndex,
+      sourceSlot: mealSlot,
+    });
+  }
+
+  onChipDragEnded(): void {
+    this.isDragging.set(false);
+    this.activeChipDrag.set(null);
+    this.clearNavHover();
+  }
+
+  onAlertDragStarted(): void {
+    this.isDragging.set(true);
+  }
+
+  onAlertDragEnded(): void {
+    this.isDragging.set(false);
+    this.clearNavHover();
+  }
+
+  onNavDragEnter(action: PlannerNavAction): void {
+    if (!this.isDragging()) return;
+    if (this.dragHoveredNavAction() === action && this.navHoverTimer !== null) {
+      return;
+    }
+    this.clearNavHoverTimer();
+    this.dragHoveredNavAction.set(action);
+    this.scheduleNavHoverExecution(action);
+  }
+
+  onNavDragLeave(action: PlannerNavAction): void {
+    if (this.dragHoveredNavAction() === action) {
+      this.clearNavHover();
+    }
+  }
+
+  private scheduleNavHoverExecution(action: PlannerNavAction): void {
+    this.navHoverTimer = setTimeout(() => {
+      this.navHoverTimer = null;
+      if (!this.isDragging() || this.dragHoveredNavAction() !== action) {
+        this.dragHoveredNavAction.set(null);
+        return;
+      }
+      this.executeNavAction(action);
+      if (action === 'previous' || action === 'next') {
+        this.scheduleNavHoverExecution(action);
+      } else {
+        this.dragHoveredNavAction.set(null);
+      }
+    }, PlannerComponent.NAV_DRAG_HOVER_DELAY_MS);
+  }
+
+  private executeNavAction(action: PlannerNavAction): void {
+    switch (action) {
+      case 'previous':
+        this.previousWeek();
+        break;
+      case 'today':
+        this.goToToday();
+        break;
+      case 'next':
+        this.nextWeek();
+        break;
+    }
+  }
+
+  private clearNavHover(): void {
+    this.clearNavHoverTimer();
+    this.dragHoveredNavAction.set(null);
+  }
+
+  private clearNavHoverTimer(): void {
+    if (this.navHoverTimer !== null) {
+      clearTimeout(this.navHoverTimer);
+      this.navHoverTimer = null;
+    }
+  }
+
   getCellEntries(date: string, mealSlot: MealSlot): CellEntryViewModel[] {
     return this.cellEntriesMap().get(`${date}__${mealSlot}`) || [];
+  }
+
+  getRenderCellEntries(date: string, mealSlot: MealSlot, colIndex: number): CellEntryViewModel[] {
+    const base = this.getCellEntries(date, mealSlot);
+    const active = this.activeChipDrag();
+    if (
+      active &&
+      active.sourceColIndex === colIndex &&
+      active.sourceSlot === mealSlot &&
+      !base.some((vm) => vm.entry.id === active.entry.id)
+    ) {
+      return [...base, active.viewModel];
+    }
+    return base;
   }
 
   async onEntryDrop(
@@ -378,7 +491,7 @@ export class PlannerComponent implements OnInit {
     }
 
     const item = dragData as CellEntryViewModel;
-    const isSameCell = event.previousContainer === event.container;
+    const isSameCell = item.entry.date === target.date && item.entry.mealSlot === target.mealSlot;
 
     if (isSameCell) {
       if (event.previousIndex === event.currentIndex) return;

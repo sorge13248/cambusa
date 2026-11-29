@@ -1,13 +1,16 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { ApiService } from './api.service.js';
+import { MaintenanceService } from './maintenance.service.js';
 import { OfflineStorageService } from './offline-storage.service.js';
 
-export type SyncStatus = 'online-ok' | 'syncing' | 'offline' | 'error' | 'conflict';
+export type SyncStatus = 'online-ok' | 'syncing' | 'offline' | 'error' | 'conflict' | 'maintenance';
 
 @Injectable({ providedIn: 'root' })
 export class SyncService {
   private readonly api = inject(ApiService);
+  private readonly maintenance = inject(MaintenanceService);
   private readonly storage = inject(OfflineStorageService);
+  private wasInMaintenance = false;
 
   readonly status = signal<SyncStatus>('online-ok');
   readonly lastSyncAt = signal<string | null>(null);
@@ -24,10 +27,26 @@ export class SyncService {
   });
 
   readonly isOnline = computed<boolean>(() => {
-    return this.status() !== 'offline';
+    return this.status() !== 'offline' && this.status() !== 'maintenance';
   });
 
   constructor() {
+    effect(() => {
+      const inMaintenance = this.maintenance.isMaintenance();
+      const prev = this.wasInMaintenance;
+      this.wasInMaintenance = inMaintenance;
+
+      untracked(() => {
+        if (inMaintenance) {
+          this.status.set('maintenance');
+          this.lastError.set(null);
+        } else if (prev && !inMaintenance) {
+          this.status.set('online-ok');
+          void this.sync();
+        }
+      });
+    });
+
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
         this.status.set('online-ok');
@@ -62,6 +81,11 @@ export class SyncService {
   }
 
   async sync(): Promise<boolean> {
+    if (this.maintenance.isMaintenance()) {
+      this.status.set('maintenance');
+      return false;
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.status.set('offline');
       return false;
@@ -89,6 +113,27 @@ export class SyncService {
   }
 
   private async performSync(hhId: string): Promise<boolean> {
+    const maxChainedSyncs = 5;
+    for (let attempt = 0; attempt < maxChainedSyncs; attempt++) {
+      const ok = await this.executeSingleSync(hhId);
+      if (!ok) {
+        return false;
+      }
+      if (this.maintenance.isMaintenance() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        return true;
+      }
+      if (this.api.activeHouseholdId() !== hhId) {
+        return true;
+      }
+      const remainingQueue = await this.storage.getQueue();
+      if (remainingQueue.length === 0) {
+        return true;
+      }
+    }
+    return true;
+  }
+
+  private async executeSingleSync(hhId: string): Promise<boolean> {
     this.status.set('syncing');
     this.lastError.set(null);
 
@@ -96,6 +141,8 @@ export class SyncService {
       const queue = await this.storage.getQueue();
       const lastSyncKey = this.getLastSyncKey(hhId);
       const lastSync = await this.storage.getMeta(lastSyncKey);
+      const syncEpochKey = `syncEpoch_${hhId}`;
+      const localEpoch = await this.storage.getMeta(syncEpochKey);
 
       const deletions = queue
         .filter((q) => q.action === 'delete')
@@ -130,8 +177,13 @@ export class SyncService {
         catalogsPayload.stores.length > 0 ||
         catalogsPayload.customFields.length > 0;
 
+      const pictureRotations = queue
+        .filter((q) => q.entity === 'picture_rotation' && q.action !== 'delete')
+        .map((q) => q.payload);
+
       const payload = {
         lastSyncAt: lastSync,
+        ...(localEpoch ? { syncEpoch: localEpoch } : {}),
         changes: {
           products: queue.filter((q) => q.entity === 'product' && q.action !== 'delete').map((q) => q.payload),
           productRatings: queue
@@ -149,65 +201,39 @@ export class SyncService {
             .map((q) => q.payload),
           catalogs: hasCatalogChanges ? catalogsPayload : undefined,
           deletions: deletions.length > 0 ? deletions : undefined,
+          pictureRotations: pictureRotations.length > 0 ? pictureRotations : undefined,
         },
       };
 
       const response = await this.api.sync(payload);
+      const isFullReset =
+        Boolean(response.fullReset) ||
+        Boolean(localEpoch && response.syncEpoch && response.syncEpoch !== localEpoch);
 
-      // Drain only the items that were part of this sync batch
-      for (const item of queue) {
-        await this.storage.removeQueueItem(item.id);
+      let hasChanges = !lastSync || queue.length > 0 || isFullReset;
+
+      if (isFullReset) {
+        await this.storage.clearQueue();
+        await this.storage.clearAllStores();
+        this.pendingCount.set(0);
+      } else {
+        // Drain only the items that were part of this sync batch
+        for (const item of queue) {
+          await this.storage.removeQueueItem(item.id);
+        }
+        await this.refreshPendingCount();
       }
-      await this.refreshPendingCount();
-
-      let hasChanges = !lastSync || queue.length > 0;
 
       // Ingest server changes into local IndexedDB stores
       if (response.serverChanges) {
-        if (response.serverChanges.products && response.serverChanges.products.length > 0) {
-          await this.storage.saveProducts(response.serverChanges.products);
+        const applied = await this.applyServerChanges(hhId, response.serverChanges, isFullReset || !lastSync);
+        if (applied) {
           hasChanges = true;
-        }
-        if (response.serverChanges.productRatings && response.serverChanges.productRatings.length > 0) {
-          await this.storage.saveProductRatings(response.serverChanges.productRatings);
-          hasChanges = true;
-        }
-        if (response.serverChanges.stock && response.serverChanges.stock.length > 0) {
-          await this.storage.saveStock(response.serverChanges.stock);
-          hasChanges = true;
-        }
-        if (response.serverChanges.shoppingListItems && response.serverChanges.shoppingListItems.length > 0) {
-          await this.storage.saveShoppingItems(response.serverChanges.shoppingListItems);
-          hasChanges = true;
-        }
-        if (response.serverChanges.shoppingLists && response.serverChanges.shoppingLists.length > 0) {
-          await this.storage.saveShoppingLists(response.serverChanges.shoppingLists);
-          await this.storage.setMeta(`shopping_lists_${hhId}`, response.serverChanges.shoppingLists);
-          hasChanges = true;
-        }
-        if (response.serverChanges.mealPlanEntries && response.serverChanges.mealPlanEntries.length > 0) {
-          await this.storage.saveMealPlanEntries(response.serverChanges.mealPlanEntries);
-          hasChanges = true;
-        }
-        if (response.serverChanges.catalogs) {
-          const cat = response.serverChanges.catalogs;
-          if (
-            (cat.units && cat.units.length > 0) ||
-            (cat.groups && cat.groups.length > 0) ||
-            (cat.locations && cat.locations.length > 0) ||
-            (cat.stores && cat.stores.length > 0) ||
-            (cat.customFields && cat.customFields.length > 0)
-          ) {
-            hasChanges = true;
-          }
-          await this.storage.saveCatalogs(hhId, cat, {
-            replace: !lastSync,
-          });
         }
       }
 
       // Reconcile tombstones (deletions from other clients or server)
-      if (response.tombstones && response.tombstones.length > 0) {
+      if (!isFullReset && response.tombstones && response.tombstones.length > 0) {
         hasChanges = true;
         for (const t of response.tombstones) {
           const type = t.entityType;
@@ -216,7 +242,7 @@ export class SyncService {
             await this.storage.deleteStockItem(id);
           } else if (type === 'product') {
             await this.storage.deleteProduct(id);
-            await this.storage.deleteProductRatingsByProduct(id);
+            await this.storage.deleteProductRelatedData(id);
           } else if (type === 'shopping_item') {
             await this.storage.deleteShoppingItem(id);
           } else if (type === 'shopping_list') {
@@ -240,6 +266,9 @@ export class SyncService {
       const syncedAt = response.syncedAt || new Date().toISOString();
       await this.storage.setMeta(lastSyncKey, syncedAt);
       await this.storage.setMeta('lastSyncAt', syncedAt);
+      if (response.syncEpoch) {
+        await this.storage.setMeta(syncEpochKey, response.syncEpoch);
+      }
       this.lastSyncAt.set(syncedAt);
       this.status.set('online-ok');
       if (hasChanges) {
@@ -248,6 +277,11 @@ export class SyncService {
       }
       return true;
     } catch (err: any) {
+      if (err?.status === 503 && err?.error?.code === 'MAINTENANCE_MODE') {
+        this.status.set('maintenance');
+        this.lastError.set(null);
+        return false;
+      }
       this.status.set('error');
       this.lastError.set(err?.message || 'Sync failed');
       return false;
@@ -255,6 +289,11 @@ export class SyncService {
   }
 
   async downloadServerVersion(): Promise<boolean> {
+    if (this.maintenance.isMaintenance()) {
+      this.status.set('maintenance');
+      return false;
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.status.set('offline');
       return false;
@@ -285,41 +324,73 @@ export class SyncService {
       const response = await this.api.sync(payload);
 
       if (response.serverChanges) {
-        if (response.serverChanges.products) {
-          await this.storage.saveProducts(response.serverChanges.products);
-        }
-        if (response.serverChanges.productRatings) {
-          await this.storage.saveProductRatings(response.serverChanges.productRatings);
-        }
-        if (response.serverChanges.stock) {
-          await this.storage.saveStock(response.serverChanges.stock);
-        }
-        if (response.serverChanges.shoppingListItems) {
-          await this.storage.saveShoppingItems(response.serverChanges.shoppingListItems);
-        }
-        if (response.serverChanges.shoppingLists) {
-          await this.storage.saveShoppingLists(response.serverChanges.shoppingLists);
-          await this.storage.setMeta(`shopping_lists_${hhId}`, response.serverChanges.shoppingLists);
-        }
-        if (response.serverChanges.mealPlanEntries) {
-          await this.storage.saveMealPlanEntries(response.serverChanges.mealPlanEntries);
-        }
-        if (response.serverChanges.catalogs) {
-          await this.storage.saveCatalogs(hhId, response.serverChanges.catalogs, { replace: true });
-        }
+        await this.applyServerChanges(hhId, response.serverChanges, true);
       }
 
       const syncedAt = response.syncedAt || new Date().toISOString();
       await this.storage.setMeta(this.getLastSyncKey(hhId), syncedAt);
       await this.storage.setMeta('lastSyncAt', syncedAt);
+      if (response.syncEpoch) {
+        await this.storage.setMeta(`syncEpoch_${hhId}`, response.syncEpoch);
+      }
       this.lastSyncAt.set(syncedAt);
       this.status.set('online-ok');
       this.onSyncCompleted.update((c) => c + 1);
       return true;
     } catch (err: any) {
+      if (err?.status === 503 && err?.error?.code === 'MAINTENANCE_MODE') {
+        this.status.set('maintenance');
+        this.lastError.set(null);
+        return false;
+      }
       this.status.set('error');
       this.lastError.set(err?.message || 'Download from server failed');
       return false;
     }
+  }
+
+  private async applyServerChanges(hhId: string, serverChanges: any, replaceCatalogs: boolean): Promise<boolean> {
+    let hasChanges = false;
+    if (serverChanges.products && serverChanges.products.length > 0) {
+      await this.storage.saveProducts(serverChanges.products);
+      hasChanges = true;
+    }
+    if (serverChanges.productRatings && serverChanges.productRatings.length > 0) {
+      await this.storage.saveProductRatings(serverChanges.productRatings);
+      hasChanges = true;
+    }
+    if (serverChanges.stock && serverChanges.stock.length > 0) {
+      await this.storage.saveStock(serverChanges.stock);
+      hasChanges = true;
+    }
+    if (serverChanges.shoppingListItems && serverChanges.shoppingListItems.length > 0) {
+      await this.storage.saveShoppingItems(serverChanges.shoppingListItems);
+      hasChanges = true;
+    }
+    if (serverChanges.shoppingLists && serverChanges.shoppingLists.length > 0) {
+      await this.storage.saveShoppingLists(serverChanges.shoppingLists);
+      await this.storage.setMeta(`shopping_lists_${hhId}`, serverChanges.shoppingLists);
+      hasChanges = true;
+    }
+    if (serverChanges.mealPlanEntries && serverChanges.mealPlanEntries.length > 0) {
+      await this.storage.saveMealPlanEntries(serverChanges.mealPlanEntries);
+      hasChanges = true;
+    }
+    if (serverChanges.catalogs) {
+      const cat = serverChanges.catalogs;
+      if (
+        (cat.units && cat.units.length > 0) ||
+        (cat.groups && cat.groups.length > 0) ||
+        (cat.locations && cat.locations.length > 0) ||
+        (cat.stores && cat.stores.length > 0) ||
+        (cat.customFields && cat.customFields.length > 0)
+      ) {
+        hasChanges = true;
+      }
+      await this.storage.saveCatalogs(hhId, cat, {
+        replace: replaceCatalogs,
+      });
+    }
+    return hasChanges;
   }
 }

@@ -26,7 +26,6 @@ import { compareByName } from '../../core/sorting.utils.js';
 import { SyncService } from '../../core/sync.service.js';
 import { UndoService } from '../../core/undo.service.js';
 import { ConfirmModalComponent } from '../../shared/components/confirm-modal/confirm-modal.component.js';
-import { QuickActionsFooterComponent } from '../../shared/components/quick-actions-footer/quick-actions-footer.component.js';
 import { ProductEditorModalComponent } from './product-editor-modal/product-editor-modal.component.js';
 import { ProductInfoModalComponent } from './product-info-modal/product-info-modal.component.js';
 import { ProductRelationsModalComponent } from './product-relations-modal/product-relations-modal.component.js';
@@ -45,7 +44,6 @@ import { ProductStockModalComponent } from './product-stock-modal/product-stock-
     LucidePlus,
     LucideSnowflake,
     LucideTrash,
-    QuickActionsFooterComponent,
   ],
   templateUrl: './products.component.html',
   styleUrl: './products.component.scss',
@@ -70,6 +68,9 @@ export class ProductsComponent implements OnInit, OnDestroy {
   // Filters state
   readonly searchQuery = signal<string>('');
   filterGroupId = '';
+  filterLocationId = '';
+  filterStoreId = '';
+  filterAisle = '';
   filterStatus = 'all';
 
   // Pagination state
@@ -88,6 +89,7 @@ export class ProductsComponent implements OnInit, OnDestroy {
   private lastLoadedHouseholdId: string | null = null;
   private lastSyncCount = 0;
   private pendingDeleteIds = new Set<string>();
+  private pendingDeleteUndoId: string | null = null;
 
   constructor() {
     effect(() => {
@@ -115,6 +117,9 @@ export class ProductsComponent implements OnInit, OnDestroy {
         this.cancelSearchDebounce();
         this.searchQuery.set(params['q'] || '');
         this.filterGroupId = params['group'] || '';
+        this.filterLocationId = params['location'] || '';
+        this.filterStoreId = params['store'] || '';
+        this.filterAisle = params['aisle'] || '';
         this.filterStatus = params['status'] || 'all';
         const p = parseInt(params['page'], 10);
         this.currentPage.set(!isNaN(p) && p > 0 ? p : 1);
@@ -143,6 +148,9 @@ export class ProductsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    if (this.pendingDeleteUndoId && this.undoService.activeAction()?.id === this.pendingDeleteUndoId) {
+      this.undoService.dismiss();
+    }
     this.cancelSearchDebounce();
     this.subs.unsubscribe();
   }
@@ -217,12 +225,20 @@ export class ProductsComponent implements OnInit, OnDestroy {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  clearAisleFilter() {
+    this.filterAisle = '';
+    this.onFilterChange();
+  }
+
   syncQueryParams() {
     this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
         q: this.searchQuery().trim() || null,
         group: this.filterGroupId || null,
+        location: this.filterLocationId || null,
+        store: this.filterStoreId || null,
+        aisle: this.filterAisle || null,
         status: this.filterStatus !== 'all' ? this.filterStatus : null,
         page: this.currentPage() > 1 ? this.currentPage() : null,
       },
@@ -248,6 +264,34 @@ export class ProductsComponent implements OnInit, OnDestroy {
     // 2. Category Filter
     if (this.filterGroupId) {
       list = list.filter((p) => p.productGroupId === this.filterGroupId);
+    }
+
+    // 2b. Location Filter
+    if (this.filterLocationId) {
+      list = list.filter(
+        (p) => p.defaultLocationId === this.filterLocationId || p.openLocationId === this.filterLocationId,
+      );
+    }
+
+    // 2c. Store Filter
+    if (this.filterStoreId) {
+      list = list.filter(
+        (p) => p.defaultStoreId === this.filterStoreId || Boolean(p.stores?.some((ps) => ps.storeId === this.filterStoreId)),
+      );
+    }
+
+    // 2d. Aisle Filter
+    if (this.filterAisle) {
+      const targetAisle = this.filterAisle.toLowerCase();
+      list = list.filter((p) =>
+        Boolean(
+          p.stores?.some(
+            (ps) =>
+              (!this.filterStoreId || ps.storeId === this.filterStoreId) &&
+              (ps.aisle || '').toLowerCase() === targetAisle,
+          ),
+        ),
+      );
     }
 
     // 3. Status Filter (Active / Inactive)
@@ -384,9 +428,10 @@ export class ProductsComponent implements OnInit, OnDestroy {
     this.products.set(currentList.filter((item) => item.id !== p.id));
     this.applyFilter();
 
-    this.undoService.register({
+    this.pendingDeleteUndoId = this.undoService.register({
       description: `Deleted "${p.name}"`,
       onUndo: async () => {
+        this.pendingDeleteUndoId = null;
         this.pendingDeleteIds.delete(p.id);
         const list = [...this.products()];
         if (!list.some((item) => item.id === p.id)) {
@@ -398,6 +443,7 @@ export class ProductsComponent implements OnInit, OnDestroy {
         this.applyFilter();
       },
       onCommit: async () => {
+        this.pendingDeleteUndoId = null;
         this.pendingDeleteIds.delete(p.id);
         try {
           await this.api.deleteProduct(p.id);

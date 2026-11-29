@@ -49,6 +49,8 @@ export class ApiService {
   readonly activeHouseholdId = signal<string | null>(null);
   private readonly productsDetailFetchedForHouseholds = new Set<string>();
   private readonly productsDetailInFlight = new Map<string, Promise<void>>();
+  private readonly pendingProductDeleteIds = new Set<string>();
+  private readonly inFlightProductDeletePromises = new Set<Promise<void>>();
 
   private get syncService(): SyncService {
     return this.injector.get(SyncService);
@@ -218,7 +220,13 @@ export class ApiService {
   async createUnit(data: Partial<QuantityUnit>): Promise<QuantityUnit> {
     const id = data.id || `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const hhId = this.activeHouseholdId() || 'default';
-    const unit: QuantityUnit = { id, name: data.name || 'unit', description: data.description } as QuantityUnit;
+    const unit: QuantityUnit = {
+      id,
+      name: data.name || 'unit',
+      namePlural: data.namePlural ?? null,
+      description: data.description ?? null,
+      active: data.active ?? true,
+    } as QuantityUnit;
     const cat = await this.storage.getCatalogs(hhId);
     await this.storage.saveCatalogs(hhId, { units: [...cat.units, unit] });
     await this.storage.enqueue({ entity: 'catalog', action: 'create', payload: { type: 'unit', ...unit } });
@@ -256,7 +264,12 @@ export class ApiService {
   async createGroup(data: Partial<ProductGroup>): Promise<ProductGroup> {
     const id = data.id || `group-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const hhId = this.activeHouseholdId() || 'default';
-    const group: ProductGroup = { id, name: data.name || 'group', description: data.description } as ProductGroup;
+    const group: ProductGroup = {
+      id,
+      name: data.name || 'group',
+      description: data.description ?? null,
+      active: data.active ?? true,
+    } as ProductGroup;
     const cat = await this.storage.getCatalogs(hhId);
     await this.storage.saveCatalogs(hhId, { groups: [...cat.groups, group] });
     await this.storage.enqueue({ entity: 'catalog', action: 'create', payload: { type: 'group', ...group } });
@@ -288,7 +301,13 @@ export class ApiService {
   async createLocation(data: Partial<Location>): Promise<Location> {
     const id = data.id || `loc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const hhId = this.activeHouseholdId() || 'default';
-    const loc: Location = { id, name: data.name || 'location', isFreezer: data.isFreezer || false } as Location;
+    const loc: Location = {
+      id,
+      name: data.name || 'location',
+      description: data.description ?? null,
+      isFreezer: data.isFreezer ?? false,
+      active: data.active ?? true,
+    } as Location;
     const cat = await this.storage.getCatalogs(hhId);
     await this.storage.saveCatalogs(hhId, { locations: [...cat.locations, loc] });
     await this.storage.enqueue({ entity: 'catalog', action: 'create', payload: { type: 'location', ...loc } });
@@ -627,9 +646,12 @@ export class ApiService {
   }
 
   // Pictures
-  async uploadProductPicture(productId: string, file: File): Promise<{ fileName: string; url: string }> {
+  async uploadProductPicture(productId: string, file: File, rotation = 0): Promise<{ fileName: string; url: string }> {
     const formData = new FormData();
     formData.append('file', file);
+    if (rotation && rotation % 360 !== 0) {
+      formData.append('rotation', String(rotation));
+    }
     const res = await firstValueFrom(
       this.http.post<{ fileName: string; url: string }>(
         `/api/products/${productId}/picture`,
@@ -647,6 +669,22 @@ export class ApiService {
       await this.invalidateDashboardCache(existing.householdId);
     }
     return res;
+  }
+
+  async rotateProductPicture(productId: string, fileName: string, degrees: number): Promise<void> {
+    const normalized = ((Math.round(degrees) % 360) + 360) % 360;
+    if (normalized === 0) return;
+
+    await this.storage.enqueue({
+      entity: 'picture_rotation',
+      action: 'update',
+      payload: { productId, fileName, degrees: normalized },
+    });
+
+    const existing = await this.storage.getProduct(productId);
+    await this.invalidateDashboardCache(existing?.householdId || this.activeHouseholdId() || undefined);
+
+    this.syncService.sync().catch(() => {});
   }
 
   async deleteProductPicture(productId: string, fileName: string): Promise<{ pictures: string[] }> {
@@ -783,11 +821,14 @@ export class ApiService {
 
   // Products
   async getProducts(includeInactive = false): Promise<Product[]> {
+    if (this.inFlightProductDeletePromises.size > 0) {
+      await Promise.all([...this.inFlightProductDeletePromises]).catch(() => {});
+    }
     const hhId = this.activeHouseholdId() || undefined;
     const isOnline = typeof navigator === 'undefined' || navigator.onLine;
     if (hhId) {
       const isHydrated = await this.syncService.isHouseholdHydrated(hhId);
-      const local = await this.storage.getProducts(hhId);
+      const local = (await this.storage.getProducts(hhId)).filter((p) => !this.pendingProductDeleteIds.has(p.id));
       if (isHydrated && local.length > 0) {
         this.syncService.sync().catch(() => {});
         if (
@@ -801,7 +842,7 @@ export class ApiService {
       }
 
       await this.syncService.sync().catch(() => {});
-      const refreshed = await this.storage.getProducts(hhId);
+      const refreshed = (await this.storage.getProducts(hhId)).filter((p) => !this.pendingProductDeleteIds.has(p.id));
       const nowHydrated = await this.syncService.isHouseholdHydrated(hhId);
       if (nowHydrated || (!isOnline && refreshed.length > 0)) {
         if (
@@ -820,16 +861,17 @@ export class ApiService {
       const remote = await firstValueFrom(
         this.http.get<Product[]>('/api/products?includeInactive=true', this.options),
       );
-      if (remote.length > 0) {
+      if (this.pendingProductDeleteIds.size === 0 && remote.length > 0) {
         await this.storage.saveProducts(remote);
         if (hhId) {
           this.productsDetailFetchedForHouseholds.add(hhId);
         }
       }
-      return includeInactive ? remote : remote.filter((p) => p.active !== false);
+      const filteredRemote = remote.filter((p) => !this.pendingProductDeleteIds.has(p.id));
+      return includeInactive ? filteredRemote : filteredRemote.filter((p) => p.active !== false);
     } catch {
       if (hhId) {
-        const fallback = await this.storage.getProducts(hhId);
+        const fallback = (await this.storage.getProducts(hhId)).filter((p) => !this.pendingProductDeleteIds.has(p.id));
         return this.enrichAndFilterProducts(fallback, hhId, includeInactive);
       }
       return [];
@@ -846,13 +888,18 @@ export class ApiService {
       try {
         await this.syncService.sync().catch(() => {});
         const queue = await this.storage.getQueue();
-        if (queue.some((q) => q.entity === 'product')) {
+        if (queue.some((q) => q.entity === 'product') || this.pendingProductDeleteIds.size > 0) {
           return;
         }
         const remote = await firstValueFrom(
           this.http.get<Product[]>('/api/products?includeInactive=true', this.options),
         );
         if (this.activeHouseholdId() !== hhId) {
+          return;
+        }
+        // Re-check queue after the network roundtrip so an in-flight delete is never overwritten
+        const postFetchQueue = await this.storage.getQueue();
+        if (postFetchQueue.some((q) => q.entity === 'product') || this.pendingProductDeleteIds.size > 0) {
           return;
         }
         this.productsDetailFetchedForHouseholds.add(hhId);
@@ -991,15 +1038,33 @@ export class ApiService {
   }
 
   async deleteProduct(id: string): Promise<void> {
-    const existing = await this.storage.getProduct(id);
-    await this.storage.deleteProduct(id);
-    await this.storage.enqueue({ entity: 'product', action: 'delete', payload: { id } });
-    await this.invalidateDashboardCache(existing?.householdId);
+    this.pendingProductDeleteIds.add(id);
+    const localDeletePromise = (async () => {
+      try {
+        const existing = await this.storage.getProduct(id);
+        await this.storage.deleteProduct(id);
+        await this.storage.deleteProductRelatedData(id);
+        await this.storage.enqueue({ entity: 'product', action: 'delete', payload: { id } });
+        await this.invalidateDashboardCache(existing?.householdId || this.activeHouseholdId() || undefined);
+      } finally {
+        this.pendingProductDeleteIds.delete(id);
+      }
+    })();
+
+    this.inFlightProductDeletePromises.add(localDeletePromise);
+    try {
+      await localDeletePromise;
+    } finally {
+      this.inFlightProductDeletePromises.delete(localDeletePromise);
+    }
     this.syncService.sync().catch(() => {});
   }
 
   // Stock
   async getStock(dueSoonDays = 5): Promise<StockItem[]> {
+    if (this.inFlightProductDeletePromises.size > 0) {
+      await Promise.all([...this.inFlightProductDeletePromises]).catch(() => {});
+    }
     const hhId = this.activeHouseholdId() || undefined;
     const isOnline = typeof navigator === 'undefined' || navigator.onLine;
     if (hhId) {

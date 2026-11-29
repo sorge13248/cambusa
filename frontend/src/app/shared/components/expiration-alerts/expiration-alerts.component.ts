@@ -42,6 +42,8 @@ export class ExpirationAlertsComponent {
   readonly draggable = input<boolean>(false);
 
   readonly itemSelected = output<NextItemDto>();
+  readonly dragStarted = output<void>();
+  readonly dragEnded = output<void>();
 
   readonly neverEnterPredicate = (): boolean => false;
   private isDragging = false;
@@ -53,11 +55,13 @@ export class ExpirationAlertsComponent {
 
   onDragStarted(): void {
     this.isDragging = true;
+    this.dragStarted.emit();
   }
 
   onDragEnded(): void {
     this.isDragging = false;
     this.lastDragEndTime = Date.now();
+    this.dragEnded.emit();
   }
 
   onSelectItem(item: NextItemDto): void {

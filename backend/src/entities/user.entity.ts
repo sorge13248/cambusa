@@ -20,6 +20,9 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   pictureUrl!: string | null;
 
+  @Column({ type: 'boolean', default: false })
+  isAdmin!: boolean;
+
   @CreateDateColumn()
   createdAt!: Date;
 

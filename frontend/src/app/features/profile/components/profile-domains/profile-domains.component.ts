@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, effect, inject, OnInit, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
 import {
   CdkDrag,
@@ -14,20 +15,34 @@ import { ApiService } from '../../../../core/api.service.js';
 import { AuthService } from '../../../../core/auth.service.js';
 import { compareByName, compareByNumericOrder } from '../../../../core/sorting.utils.js';
 import { SyncService } from '../../../../core/sync.service.js';
-import { Aisle, ProductCustomField, ProductCustomFieldType, Store } from '../../../../core/models.js';
+import {
+  Aisle,
+  Location,
+  ProductCustomField,
+  ProductCustomFieldType,
+  ProductGroup,
+  QuantityUnit,
+  Store,
+} from '../../../../core/models.js';
 import { TabItem, TabViewComponent } from '../../../../shared/components/tab-view/tab-view.component.js';
 import {
+  LucideBoxes,
   LucideGripVertical,
+  LucideLayers,
+  LucideMapPin,
   LucidePencil,
+  LucideScale,
   LucideShoppingCart,
   LucideSlidersHorizontal,
+  LucideSnowflake,
   LucideStore,
+  LucideTag,
   LucideTrash2,
   LucideX,
 } from '@lucide/angular';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component.js';
 
-export type DomainTab = 'stores' | 'aisles' | 'custom-fields';
+export type DomainTab = 'stores' | 'aisles' | 'locations' | 'units' | 'groups' | 'custom-fields';
 
 @Component({
   selector: 'app-profile-domains',
@@ -35,16 +50,23 @@ export type DomainTab = 'stores' | 'aisles' | 'custom-fields';
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     TabViewComponent,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
+    LucideBoxes,
     LucideGripVertical,
+    LucideLayers,
+    LucideMapPin,
     LucidePencil,
+    LucideScale,
     LucideShoppingCart,
     LucideSlidersHorizontal,
+    LucideSnowflake,
     LucideStore,
+    LucideTag,
     LucideTrash2,
     LucideX,
   ],
@@ -65,6 +87,9 @@ export class ProfileDomainsComponent implements OnInit {
   readonly domainTabs: TabItem<DomainTab>[] = [
     { id: 'stores', label: 'Stores', lucideIcon: 'store' },
     { id: 'aisles', label: 'Aisles', lucideIcon: 'shopping-cart' },
+    { id: 'locations', label: 'Locations', lucideIcon: 'map-pin' },
+    { id: 'units', label: 'Units', lucideIcon: 'scale' },
+    { id: 'groups', label: 'Product Groups', lucideIcon: 'layers' },
     { id: 'custom-fields', label: 'Product Custom Fields', lucideIcon: 'sliders-horizontal' },
   ];
 
@@ -74,6 +99,29 @@ export class ProfileDomainsComponent implements OnInit {
   readonly editingStoreId = signal<string | null>(null);
   readonly storeName = signal<string>('');
   readonly storeDescription = signal<string>('');
+
+  // Locations state
+  readonly locations = signal<Location[]>([]);
+  readonly isLocationModalOpen = signal<boolean>(false);
+  readonly editingLocationId = signal<string | null>(null);
+  readonly locationName = signal<string>('');
+  readonly locationDescription = signal<string>('');
+  readonly locationIsFreezer = signal<boolean>(false);
+
+  // Quantity Units state
+  readonly units = signal<QuantityUnit[]>([]);
+  readonly isUnitModalOpen = signal<boolean>(false);
+  readonly editingUnitId = signal<string | null>(null);
+  readonly unitName = signal<string>('');
+  readonly unitNamePlural = signal<string>('');
+  readonly unitDescription = signal<string>('');
+
+  // Product Groups state
+  readonly groups = signal<ProductGroup[]>([]);
+  readonly isGroupModalOpen = signal<boolean>(false);
+  readonly editingGroupId = signal<string | null>(null);
+  readonly groupName = signal<string>('');
+  readonly groupDescription = signal<string>('');
 
   // Aisles state
   readonly selectedAisleStoreId = signal<string>('');
@@ -113,8 +161,7 @@ export class ProfileDomainsComponent implements OnInit {
       if (hhId && hhId !== this.lastLoadedHouseholdId) {
         this.lastLoadedHouseholdId = hhId;
         untracked(() => {
-          this.loadStores();
-          this.loadCustomFields();
+          this.loadAllDomains();
         });
       }
     });
@@ -124,8 +171,7 @@ export class ProfileDomainsComponent implements OnInit {
       if (syncCount > 0 && syncCount !== this.lastSyncCount) {
         this.lastSyncCount = syncCount;
         untracked(() => {
-          this.loadStores();
-          this.loadCustomFields();
+          this.loadAllDomains();
         });
       }
     });
@@ -135,11 +181,18 @@ export class ProfileDomainsComponent implements OnInit {
     const hhId = this.auth?.activeHouseholdId() ?? null;
     if (!hhId || hhId !== this.lastLoadedHouseholdId) {
       this.lastLoadedHouseholdId = hhId;
-      this.loadStores();
-      this.loadCustomFields();
+      this.loadAllDomains();
     } else if (this.customFields().length === 0) {
       this.loadCustomFields();
     }
+  }
+
+  private loadAllDomains(): void {
+    this.loadStores();
+    this.loadLocations();
+    this.loadUnits();
+    this.loadGroups();
+    this.loadCustomFields();
   }
 
   showToast(type: 'success' | 'error', message: string): void {
@@ -448,6 +501,243 @@ export class ProfileDomainsComponent implements OnInit {
       this.showToast('success', 'Custom field deleted');
     } catch {
       this.showToast('error', 'Failed to delete custom field');
+    }
+  }
+
+  // Locations
+  async loadLocations(): Promise<void> {
+    if (typeof this.api.getLocations !== 'function') return;
+    try {
+      const list = [...(await this.api.getLocations())].sort(compareByName);
+      this.locations.set(list);
+    } catch {
+      this.showToast('error', 'Failed to load locations');
+    }
+  }
+
+  openAddLocationModal(): void {
+    this.editingLocationId.set(null);
+    this.locationName.set('');
+    this.locationDescription.set('');
+    this.locationIsFreezer.set(false);
+    this.isLocationModalOpen.set(true);
+  }
+
+  openEditLocationModal(loc: Location): void {
+    this.editingLocationId.set(loc.id);
+    this.locationName.set(loc.name);
+    this.locationDescription.set(loc.description || '');
+    this.locationIsFreezer.set(Boolean(loc.isFreezer));
+    this.isLocationModalOpen.set(true);
+  }
+
+  closeLocationModal(): void {
+    this.isLocationModalOpen.set(false);
+  }
+
+  async saveLocation(): Promise<void> {
+    const name = this.locationName().trim();
+    if (!name) return;
+
+    const payload: Partial<Location> = {
+      name,
+      description: this.locationDescription().trim() || null,
+      isFreezer: this.locationIsFreezer(),
+    };
+
+    try {
+      const editId = this.editingLocationId();
+      if (editId) {
+        await this.api.updateLocation(editId, payload);
+        this.showToast('success', 'Location updated successfully');
+      } else {
+        await this.api.createLocation(payload);
+        this.showToast('success', 'New location added');
+      }
+      this.closeLocationModal();
+      await this.loadLocations();
+    } catch {
+      this.showToast('error', 'Failed to save location');
+    }
+  }
+
+  async deleteLocation(id: string): Promise<void> {
+    const target = this.locations().find((l) => l.id === id);
+    const ref = this.dialog.open(ConfirmModalComponent, {
+      data: {
+        title: 'Delete Location',
+        message: `Are you sure you want to delete location "${target?.name || ''}"?`,
+        confirmLabel: 'Delete Location',
+        confirmVariant: 'danger',
+      },
+    });
+
+    const confirmed = await ref.closed.toPromise();
+    if (!confirmed) return;
+
+    try {
+      await this.api.deleteLocation(id);
+      this.showToast('success', 'Location deleted');
+      await this.loadLocations();
+    } catch {
+      this.showToast('error', 'Failed to delete location');
+    }
+  }
+
+  // Quantity Units
+  async loadUnits(): Promise<void> {
+    if (typeof this.api.getUnits !== 'function') return;
+    try {
+      const list = [...(await this.api.getUnits())].sort(compareByName);
+      this.units.set(list);
+    } catch {
+      this.showToast('error', 'Failed to load units');
+    }
+  }
+
+  openAddUnitModal(): void {
+    this.editingUnitId.set(null);
+    this.unitName.set('');
+    this.unitNamePlural.set('');
+    this.unitDescription.set('');
+    this.isUnitModalOpen.set(true);
+  }
+
+  openEditUnitModal(unit: QuantityUnit): void {
+    this.editingUnitId.set(unit.id);
+    this.unitName.set(unit.name);
+    this.unitNamePlural.set(unit.namePlural || '');
+    this.unitDescription.set(unit.description || '');
+    this.isUnitModalOpen.set(true);
+  }
+
+  closeUnitModal(): void {
+    this.isUnitModalOpen.set(false);
+  }
+
+  async saveUnit(): Promise<void> {
+    const name = this.unitName().trim();
+    if (!name) return;
+
+    const payload: Partial<QuantityUnit> = {
+      name,
+      namePlural: this.unitNamePlural().trim() || null,
+      description: this.unitDescription().trim() || null,
+    };
+
+    try {
+      const editId = this.editingUnitId();
+      if (editId) {
+        await this.api.updateUnit(editId, payload);
+        this.showToast('success', 'Unit updated successfully');
+      } else {
+        await this.api.createUnit(payload);
+        this.showToast('success', 'New unit added');
+      }
+      this.closeUnitModal();
+      await this.loadUnits();
+    } catch {
+      this.showToast('error', 'Failed to save unit');
+    }
+  }
+
+  async deleteUnit(id: string): Promise<void> {
+    const target = this.units().find((u) => u.id === id);
+    const ref = this.dialog.open(ConfirmModalComponent, {
+      data: {
+        title: 'Delete Quantity Unit',
+        message: `Are you sure you want to delete unit "${target?.name || ''}"?`,
+        confirmLabel: 'Delete Unit',
+        confirmVariant: 'danger',
+      },
+    });
+
+    const confirmed = await ref.closed.toPromise();
+    if (!confirmed) return;
+
+    try {
+      await this.api.deleteUnit(id);
+      this.showToast('success', 'Unit deleted');
+      await this.loadUnits();
+    } catch {
+      this.showToast('error', 'Failed to delete unit');
+    }
+  }
+
+  // Product Groups
+  async loadGroups(): Promise<void> {
+    if (typeof this.api.getGroups !== 'function') return;
+    try {
+      const list = [...(await this.api.getGroups())].sort(compareByName);
+      this.groups.set(list);
+    } catch {
+      this.showToast('error', 'Failed to load product groups');
+    }
+  }
+
+  openAddGroupModal(): void {
+    this.editingGroupId.set(null);
+    this.groupName.set('');
+    this.groupDescription.set('');
+    this.isGroupModalOpen.set(true);
+  }
+
+  openEditGroupModal(group: ProductGroup): void {
+    this.editingGroupId.set(group.id);
+    this.groupName.set(group.name);
+    this.groupDescription.set(group.description || '');
+    this.isGroupModalOpen.set(true);
+  }
+
+  closeGroupModal(): void {
+    this.isGroupModalOpen.set(false);
+  }
+
+  async saveGroup(): Promise<void> {
+    const name = this.groupName().trim();
+    if (!name) return;
+
+    const payload: Partial<ProductGroup> = {
+      name,
+      description: this.groupDescription().trim() || null,
+    };
+
+    try {
+      const editId = this.editingGroupId();
+      if (editId) {
+        await this.api.updateGroup(editId, payload);
+        this.showToast('success', 'Product group updated successfully');
+      } else {
+        await this.api.createGroup(payload);
+        this.showToast('success', 'New product group added');
+      }
+      this.closeGroupModal();
+      await this.loadGroups();
+    } catch {
+      this.showToast('error', 'Failed to save product group');
+    }
+  }
+
+  async deleteGroup(id: string): Promise<void> {
+    const target = this.groups().find((g) => g.id === id);
+    const ref = this.dialog.open(ConfirmModalComponent, {
+      data: {
+        title: 'Delete Product Group',
+        message: `Are you sure you want to delete product group "${target?.name || ''}"?`,
+        confirmLabel: 'Delete Group',
+        confirmVariant: 'danger',
+      },
+    });
+
+    const confirmed = await ref.closed.toPromise();
+    if (!confirmed) return;
+
+    try {
+      await this.api.deleteGroup(id);
+      this.showToast('success', 'Product group deleted');
+      await this.loadGroups();
+    } catch {
+      this.showToast('error', 'Failed to delete product group');
     }
   }
 

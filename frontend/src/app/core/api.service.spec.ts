@@ -396,6 +396,29 @@ describe('ApiService', () => {
 
     await deletePromise;
     expect((await api.getProduct('p-pic')).pictureFileNames).toEqual(['p-pic-1.webp']);
+
+    await api.rotateProductPicture('p-pic', 'p-pic-1.webp', 90);
+    const queue = await storage.getQueue();
+    expect(queue).toContainEqual(
+      expect.objectContaining({
+        entity: 'picture_rotation',
+        action: 'update',
+        payload: { productId: 'p-pic', fileName: 'p-pic-1.webp', degrees: 90 },
+      }),
+    );
+
+    await new Promise((r) => setTimeout(r, 0));
+    const syncReq = httpMock.expectOne('/api/sync');
+    expect(syncReq.request.method).toBe('POST');
+    expect(syncReq.request.body.changes.pictureRotations).toEqual([
+      { productId: 'p-pic', fileName: 'p-pic-1.webp', degrees: 90 },
+    ]);
+    syncReq.flush({
+      syncedAt: '2026-01-01T00:00:01.000Z',
+      serverChanges: { products: [], stock: [], shoppingListItems: [], catalogs: {} },
+      tombstones: [],
+    });
+    await new Promise((r) => setTimeout(r, 0));
   });
 
   it('updates local product stores on setProductStore and removeProductStore so getShoppingItems reflects aisle immediately', async () => {
@@ -529,5 +552,42 @@ describe('ApiService', () => {
     const updatedPantryItem = await storage.getStockItem('s-pantry');
     expect(updatedPantryItem?.locationId).toBe('loc-freezer-1');
     expect(updatedPantryItem?.bestBeforeDate).not.toBe('2026-12-01');
+  });
+
+  it('cleans up product and cascade-dependent local records on deleteProduct', async () => {
+    api.activeHouseholdId.set('hh-del-cascade');
+    await storage.setMeta(syncService.getLastSyncKey('hh-del-cascade'), '2026-01-01T00:00:00.000Z');
+    await storage.saveProducts([
+      { id: 'p-parent', householdId: 'hh-del-cascade', name: 'Milk', active: true, stores: [] } as unknown as Product,
+      {
+        id: 'p-child',
+        householdId: 'hh-del-cascade',
+        name: 'Whole Milk',
+        parentProductId: 'p-parent',
+        active: true,
+        stores: [],
+      } as unknown as Product,
+    ]);
+    await storage.saveStock([
+      { id: 'st-1', householdId: 'hh-del-cascade', productId: 'p-parent', amount: 2 } as any,
+    ]);
+    await storage.saveShoppingItems([
+      { id: 'sh-1', householdId: 'hh-del-cascade', shoppingListId: 'list-1', productId: 'p-parent', amount: 1 } as any,
+    ]);
+    await storage.saveMealPlanEntries([
+      { id: 'mp-1', householdId: 'hh-del-cascade', productId: 'p-parent', date: '2026-01-02', mealSlot: 'lunch' } as any,
+    ]);
+    vi.spyOn(syncService, 'sync').mockResolvedValue(true);
+
+    await api.deleteProduct('p-parent');
+
+    const products = await api.getProducts(true);
+    expect(products.map((p) => p.id)).toEqual(['p-child']);
+    expect(products[0].parentProductId).toBeNull();
+    expect(await storage.getStock('hh-del-cascade')).toEqual([]);
+    expect(await storage.getShoppingItems(undefined, 'hh-del-cascade')).toEqual([]);
+    expect(await storage.getMealPlanEntries('hh-del-cascade')).toEqual([]);
+    const queue = await storage.getQueue();
+    expect(queue.some((q) => q.entity === 'product' && q.action === 'delete' && q.payload?.id === 'p-parent')).toBe(true);
   });
 });

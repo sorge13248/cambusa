@@ -9,6 +9,7 @@
     "build": "npm --prefix frontend run build && npm --prefix backend run build",
     "test": "npm --prefix frontend run test && npm --prefix backend run test",
     "lint": "npm --prefix backend run lint",
+    "cli": "npm --prefix backend run cli --",
     "migrate:grocy": "./backend/node_modules/.bin/tsx --tsconfig backend/tsconfig.json backend/src/database/migrate-grocy.ts"
   }
 }

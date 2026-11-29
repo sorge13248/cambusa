@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Dialog } from '@angular/cdk/dialog';
 import { CdkDragDrop, CdkDropList, CdkDrag, CdkDragHandle, moveItemInArray } from '@angular/cdk/drag-drop';
 import { firstValueFrom } from 'rxjs';
-import { LucideBookOpen, LucideCamera, LucideChevronsDownUp, LucideChevronsUpDown, LucidePlus, LucideUtensils, LucideX } from '@lucide/angular';
+import { LucideBookOpen, LucideCamera, LucideChevronsDownUp, LucideChevronsUpDown, LucidePlus, LucideRotateCw, LucideUtensils, LucideX } from '@lucide/angular';
 import {
   Aisle,
   Location,
@@ -41,6 +41,7 @@ export interface PhotoItem {
   url: string;
   file?: File;
   isNew?: boolean;
+  rotation?: number;
 }
 
 @Component({
@@ -61,6 +62,7 @@ export interface PhotoItem {
     LucideChevronsDownUp,
     LucideChevronsUpDown,
     LucidePlus,
+    LucideRotateCw,
     LucideUtensils,
     LucideX,
   ],
@@ -549,6 +551,17 @@ export class ProductDetailViewComponent implements OnInit {
     inputEl.value = '';
   }
 
+  rotatePhoto(index: number) {
+    const list = [...this.photos()];
+    const item = list[index];
+    if (!item) return;
+    list[index] = {
+      ...item,
+      rotation: ((item.rotation ?? 0) + 90) % 360,
+    };
+    this.photos.set(list);
+  }
+
   removePhoto(index: number) {
     const list = [...this.photos()];
     list.splice(index, 1);
@@ -689,16 +702,7 @@ export class ProductDetailViewComponent implements OnInit {
           await this.api.syncNow().catch(() => false);
         }
 
-        // 1. Upload newly added files
-        for (const item of currentPhotoItems) {
-          if (item.isNew && item.file) {
-            const res = await this.api.uploadProductPicture(productId, item.file);
-            item.fileName = res.fileName;
-            item.isNew = false;
-          }
-        }
-
-        // 2. Identify and delete photos that were removed
+        // 1. Identify and delete photos that were removed (before rotating remaining ones)
         if (modalData.product?.pictureFileNames) {
           const survivingFileNames = new Set(
             currentPhotoItems.map((p) => p.fileName).filter((fn): fn is string => !!fn),
@@ -710,15 +714,39 @@ export class ProductDetailViewComponent implements OnInit {
           }
         }
 
-        // 3. Update order of surviving photos
+        // 2. Upload newly added files (applying any user-selected rotation)
+        for (const item of currentPhotoItems) {
+          if (item.isNew && item.file) {
+            const res = await this.api.uploadProductPicture(productId, item.file, item.rotation ?? 0);
+            item.fileName = res.fileName;
+            item.isNew = false;
+            item.rotation = 0;
+          }
+        }
+
+        // 3. Queue rotation for existing photos that were rotated in the editor (offline-first)
+        let hasRotatedExisting = false;
+        for (const item of currentPhotoItems) {
+          if (!item.isNew && item.fileName && item.rotation && item.rotation % 360 !== 0) {
+            await this.api.rotateProductPicture(productId, item.fileName, item.rotation);
+            item.rotation = 0;
+            hasRotatedExisting = true;
+          }
+        }
+
+        // 4. Update order of surviving photos only if the list or order changed
         const finalFileNames = currentPhotoItems
           .map((p) => p.fileName)
           .filter((fn): fn is string => !!fn);
-        if (finalFileNames.length > 0) {
+        const originalFileNames = modalData.product?.pictureFileNames ?? [];
+        const orderChanged =
+          finalFileNames.length !== originalFileNames.length ||
+          finalFileNames.some((fn, idx) => fn !== originalFileNames[idx]);
+        if (finalFileNames.length > 0 && orderChanged) {
           await this.api.reorderProductPictures(productId, finalFileNames);
         }
 
-        // 4. Save store configurations
+        // 5. Save store configurations
         const previousStoreIds = new Set((modalData.product?.stores || []).map((s) => s.storeId));
         for (const [storeId, conf] of Object.entries(this.storeConfigs)) {
           if (conf.aisle.trim() || conf.averagePrice !== null || conf.aisleOrder !== null) {
@@ -730,6 +758,10 @@ export class ProductDetailViewComponent implements OnInit {
           } else if (previousStoreIds.has(storeId)) {
             await this.api.removeProductStore(productId, storeId);
           }
+        }
+
+        if (hasRotatedExisting && typeof this.api.syncNow === 'function') {
+          await this.api.syncNow().catch(() => false);
         }
 
         const finalProduct = await this.api.getProduct(productId);

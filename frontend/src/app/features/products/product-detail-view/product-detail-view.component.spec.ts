@@ -19,6 +19,7 @@ describe('ProductDetailViewComponent', () => {
     getProduct: vi.fn().mockResolvedValue({ id: 'p1', name: 'Updated Product' }),
     getProductStores: vi.fn().mockResolvedValue([]),
     uploadProductPicture: vi.fn().mockResolvedValue({ fileName: 'pic1.webp' }),
+    rotateProductPicture: vi.fn().mockResolvedValue(undefined),
     deleteProductPicture: vi.fn().mockResolvedValue(undefined),
     reorderProductPictures: vi.fn().mockResolvedValue(undefined),
     setProductStore: vi.fn().mockResolvedValue(undefined),
@@ -130,5 +131,26 @@ describe('ProductDetailViewComponent', () => {
     await component.cancel();
     expect(mockDialog.open).toHaveBeenCalled();
     expect(cancelSpy).toHaveBeenCalled();
+  });
+
+  it('should rotate existing and new photos by 90 degrees and persist rotations on save', async () => {
+    const fakeFile = new File(['img'], 'camera.jpg', { type: 'image/jpeg' });
+    component.photos.set([
+      { fileName: 'existing.webp', url: '/api/products/pictures/existing.webp', isNew: false },
+      { file: fakeFile, url: 'blob:camera', isNew: true },
+    ]);
+
+    component.rotatePhoto(0);
+    component.rotatePhoto(1);
+    component.rotatePhoto(1);
+
+    expect(component.photos()[0].rotation).toBe(90);
+    expect(component.photos()[1].rotation).toBe(180);
+
+    await component.saveProduct();
+
+    expect(mockApiService.uploadProductPicture).toHaveBeenCalledWith('p1', fakeFile, 180);
+    expect(mockApiService.rotateProductPicture).toHaveBeenCalledWith('p1', 'existing.webp', 90);
+    expect(mockApiService.reorderProductPictures).toHaveBeenCalledWith('p1', ['existing.webp', 'pic1.webp']);
   });
 });

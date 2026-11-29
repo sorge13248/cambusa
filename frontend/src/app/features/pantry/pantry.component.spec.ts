@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { PantryComponent } from './pantry.component.js';
 import { ApiService } from '../../core/api.service.js';
 import { AuthService } from '../../core/auth.service.js';
+import { SyncService } from '../../core/sync.service.js';
 import { UndoService } from '../../core/undo.service.js';
 import { Dialog } from '@angular/cdk/dialog';
 import { signal } from '@angular/core';
@@ -51,6 +52,10 @@ describe('PantryComponent', () => {
     activeHouseholdId: signal('h1'),
   };
 
+  const mockSyncService = {
+    onSyncCompleted: signal(0),
+  };
+
   const mockUndoService = {
     register: vi.fn(),
   };
@@ -66,6 +71,7 @@ describe('PantryComponent', () => {
         provideRouter([]),
         { provide: ApiService, useValue: mockApiService },
         { provide: AuthService, useValue: mockAuthService },
+        { provide: SyncService, useValue: mockSyncService },
         { provide: UndoService, useValue: mockUndoService },
         { provide: Dialog, useValue: mockDialog },
       ],

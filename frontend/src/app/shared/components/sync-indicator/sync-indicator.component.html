@@ -7,6 +7,7 @@
     [class.status-online-ok]="status() === 'online-ok' && !showSuccessCheckmark()"
     [class.status-success]="showSuccessCheckmark() && status() === 'online-ok'"
     [class.status-offline]="status() === 'offline'"
+    [class.status-maintenance]="status() === 'maintenance'"
     [class.status-conflict]="status() === 'conflict'"
     [class.status-error]="status() === 'error'"
     [attr.title]="tooltip()"
@@ -37,6 +38,12 @@
         <path d="M3 21v-5h5" />
         <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
       </svg>
+    } @else if (status() === 'maintenance') {
+      <svg class="sync-icon icon-maintenance" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
     } @else if (status() === 'offline') {
       <svg class="sync-icon icon-offline" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="m2 2 20 20" />
@@ -63,6 +70,26 @@
           <span class="pending-tag">{{ pendingCount() }} pending</span>
         }
       </div>
+
+      @if (status() === 'maintenance') {
+        <div class="sync-maintenance-banner" role="status">
+          <div class="maintenance-banner-title">Syncing is paused</div>
+          <p class="maintenance-banner-desc">
+            The server is currently in maintenance mode (scheduled backup in progress). You can continue using the app offline — changes will sync automatically once maintenance ends.
+          </p>
+          <div class="maintenance-banner-footer">
+            <span>Rechecking in {{ maintenance.countdownSeconds() }}s</span>
+            <button
+              type="button"
+              class="maintenance-check-btn"
+              [disabled]="maintenance.isChecking()"
+              (click)="onCheckMaintenance()"
+            >
+              {{ maintenance.isChecking() ? 'Checking...' : 'Check now' }}
+            </button>
+          </div>
+        </div>
+      }
 
       @if (status() === 'error' && lastError()) {
         <div class="sync-error-banner" role="alert">

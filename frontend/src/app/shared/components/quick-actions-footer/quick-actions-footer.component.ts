@@ -2,8 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, output } from '@angular/core';
 import { Dialog } from '@angular/cdk/dialog';
 import { LucideShoppingCart, LucideUtensils } from '@lucide/angular';
-import { PantryAddItemModalComponent } from '../../../features/pantry/pantry-add-item-modal/pantry-add-item-modal.component.js';
-import { PantryQuickConsumeModalComponent } from '../../../features/pantry/pantry-quick-consume-modal/pantry-quick-consume-modal.component.js';
+import { SyncService } from '../../../core/sync.service.js';
 
 @Component({
   selector: 'app-quick-actions-footer',
@@ -14,20 +13,28 @@ import { PantryQuickConsumeModalComponent } from '../../../features/pantry/pantr
 })
 export class QuickActionsFooterComponent {
   private readonly dialog = inject(Dialog);
+  private readonly sync = inject(SyncService);
 
   readonly stockChanged = output<void>();
 
-  openQuickConsume(): void {
+  async openQuickConsume(): Promise<void> {
+    const { PantryQuickConsumeModalComponent } = await import(
+      '../../../features/pantry/pantry-quick-consume-modal/pantry-quick-consume-modal.component.js'
+    );
     const ref = this.dialog.open(PantryQuickConsumeModalComponent, {
       disableClose: true,
     });
 
     ref.closed.subscribe(() => {
       this.stockChanged.emit();
+      this.sync.notifyDataRefreshed();
     });
   }
 
-  openQuickPurchase(): void {
+  async openQuickPurchase(): Promise<void> {
+    const { PantryAddItemModalComponent } = await import(
+      '../../../features/pantry/pantry-add-item-modal/pantry-add-item-modal.component.js'
+    );
     const ref = this.dialog.open(PantryAddItemModalComponent, {
       disableClose: true,
       data: {
@@ -38,6 +45,7 @@ export class QuickActionsFooterComponent {
 
     ref.closed.subscribe(() => {
       this.stockChanged.emit();
+      this.sync.notifyDataRefreshed();
     });
   }
 }
