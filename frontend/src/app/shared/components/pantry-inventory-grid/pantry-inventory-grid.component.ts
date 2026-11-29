@@ -366,35 +366,33 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
       });
     }
 
-    if (this.mode() === 'pantry') {
-      for (const prod of this.products()) {
-        if (prod.active === false || groupedMap.has(prod.id)) {
-          continue;
-        }
-        if ((aggregatedStockMap.get(prod.id) ?? 0) > 0) {
-          continue;
-        }
-        const unit = prod.quStockId ? unitMap.get(prod.quStockId) : undefined;
-        const defaultLoc = prod.defaultLocationId ? locMap.get(prod.defaultLocationId) : undefined;
-        cardItems.push({
-          id: prod.id,
-          productId: prod.id,
-          productName: prod.name || 'Unknown Product',
-          productPictureFileName: prod.pictureFileNames?.[0] ?? null,
-          productGroupId: prod.productGroupId ?? null,
-          totalAmount: 0,
-          quName: unit?.name || null,
-          bestBeforeDate: null,
-          urgency: 'out_of_stock',
-          isOpen: false,
-          openedCount: 0,
-          locationName: defaultLoc?.name || 'No location',
-          locationIds: [],
-          isOutOfStock: true,
-          primaryStockItem: null,
-          batches: [],
-        });
+    for (const prod of this.products()) {
+      if (prod.active === false || groupedMap.has(prod.id)) {
+        continue;
       }
+      if ((aggregatedStockMap.get(prod.id) ?? 0) > 0) {
+        continue;
+      }
+      const unit = prod.quStockId ? unitMap.get(prod.quStockId) : undefined;
+      const defaultLoc = prod.defaultLocationId ? locMap.get(prod.defaultLocationId) : undefined;
+      cardItems.push({
+        id: prod.id,
+        productId: prod.id,
+        productName: prod.name || 'Unknown Product',
+        productPictureFileName: prod.pictureFileNames?.[0] ?? null,
+        productGroupId: prod.productGroupId ?? null,
+        totalAmount: 0,
+        quName: unit?.name || null,
+        bestBeforeDate: null,
+        urgency: 'out_of_stock',
+        isOpen: false,
+        openedCount: 0,
+        locationName: defaultLoc?.name || 'No location',
+        locationIds: [],
+        isOutOfStock: true,
+        primaryStockItem: null,
+        batches: [],
+      });
     }
 
     if (this.selectedGroupId) {
