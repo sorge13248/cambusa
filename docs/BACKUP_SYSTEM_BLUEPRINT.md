@@ -107,6 +107,7 @@ Holds in-memory state:
 
 #### Mode B: Offline-First PWA (Used in Cambusa)
 - **Non-blocking**: Keep the application shell mounted so users can continue reading and writing to IndexedDB offline.
+- **Cached Auth Preservation**: `AuthService` MUST preserve the cached user (`localStorage`) and active tenant/household ID whenever `/api/auth/me` fails with `503 MAINTENANCE_MODE` or a network error (`status === 0`), and skip session-expiry/refresh redirects while `isMaintenance()` is `true`. Once maintenance ends, `AuthService` refreshes the user session in the background.
 - **Sync Pause**: When `isMaintenance()` is `true`, `SyncService` pauses sync attempts and switches status to `'maintenance'` (instead of `'error'`).
 - **Sync Indicator Warning**: Inside the sync status menu/dropdown, display a warning banner stating that syncing is paused due to maintenance mode, along with the live recheck countdown and a "Check now" button.
 - **Auto-Resume**: As soon as `GET /api/maintenance/status` returns `{ maintenance: false }`, exit maintenance mode and immediately trigger `sync()` to flush queued local mutations.

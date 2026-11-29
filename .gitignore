@@ -8,6 +8,7 @@ coverage
 .env
 *.sqlite*
 *.db*
+*backup*.zip
 backend/*.sqlite
 backend/*.sqlite-journal
 backend/*.sqlite-wal

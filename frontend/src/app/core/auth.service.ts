@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, Injector, NgZone, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from './api.service.js';
+import { MaintenanceService } from './maintenance.service.js';
 import { User, UserHouseholdSummary } from './models.js';
 
 export interface MinimalCachedUser {
@@ -16,6 +17,7 @@ const RETURN_URL_STORAGE_KEY = 'cambusa_auth_return_url';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(ApiService);
+  private readonly maintenance = inject(MaintenanceService);
   private readonly injector = inject(Injector);
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
@@ -45,6 +47,7 @@ export class AuthService {
   private silentRefreshPromise: Promise<boolean> | null = null;
   private initPromise: Promise<void> | null = null;
   private lastRefreshedAt = Date.now();
+  private wasInMaintenance = false;
 
   sessionPingIntervalMs = 30_000;
   proactiveRefreshIntervalMs = 4 * 60_000;
@@ -60,7 +63,29 @@ export class AuthService {
     if (cached) {
       this.currentUser.set(cached);
       this.isLoading.set(false);
+      const storedHhId =
+        typeof window !== 'undefined' ? window.localStorage?.getItem('cambusa_active_household') : null;
+      if (storedHhId) {
+        this.activeHouseholdId.set(storedHhId);
+        this.api.activeHouseholdId.set(storedHhId);
+      }
     }
+
+    effect(
+      () => {
+        const inMaintenance = this.maintenance.isMaintenance();
+        const prev = this.wasInMaintenance;
+        this.wasInMaintenance = inMaintenance;
+        if (prev && !inMaintenance) {
+          untracked(() => {
+            if (this.isAuthenticated()) {
+              void this.init();
+            }
+          });
+        }
+      },
+      { injector: this.injector },
+    );
 
     effect(
       () => {
@@ -83,7 +108,7 @@ export class AuthService {
     // Proactive refresh check on tab visibility change or window focus
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       const onVisibilityOrFocus = () => {
-        if (document.visibilityState === 'visible' && this.isAuthenticated()) {
+        if (document.visibilityState === 'visible' && this.isAuthenticated() && !this.maintenance.isMaintenance()) {
           const elapsed = Date.now() - this.lastRefreshedAt;
           if (elapsed >= this.proactiveRefreshIntervalMs) {
             void this.silentRefresh();
@@ -173,6 +198,16 @@ export class AuthService {
   }
 
   private async doInit(): Promise<void> {
+    if (this.maintenance.isMaintenance() && this.currentUser()) {
+      const storedHhId =
+        typeof window !== 'undefined' ? window.localStorage?.getItem('cambusa_active_household') : null;
+      if (storedHhId) {
+        this.switchHousehold(storedHhId);
+      }
+      this.isLoading.set(false);
+      return;
+    }
+
     if (!this.currentUser()) {
       this.isLoading.set(true);
     }
@@ -181,6 +216,9 @@ export class AuthService {
       try {
         data = await this.api.getMe();
       } catch (err) {
+        if (this.isTransientError(err)) {
+          throw err;
+        }
         // Access token expired, attempt transparent silent refresh using the 30-day refresh token cookie
         const refreshed = await this.silentRefresh();
         if (refreshed) {
@@ -202,7 +240,17 @@ export class AuthService {
       const targetId = validStored ? storedHhId : data.activeHouseholdId ?? data.households[0]?.id ?? null;
       this.switchHousehold(targetId);
       this.lastRefreshedAt = Date.now();
-    } catch {
+    } catch (err) {
+      const cached = this.getCachedUser();
+      if (cached && this.isTransientError(err)) {
+        this.currentUser.set(cached);
+        const storedHhId =
+          typeof window !== 'undefined' ? window.localStorage?.getItem('cambusa_active_household') : null;
+        if (storedHhId) {
+          this.switchHousehold(storedHhId);
+        }
+        return;
+      }
       this.currentUser.set(null);
       this.setCachedUser(null);
       this.households.set([]);
@@ -210,6 +258,19 @@ export class AuthService {
     } finally {
       this.isLoading.set(false);
     }
+  }
+
+  private isTransientError(err: unknown): boolean {
+    if (this.maintenance.isMaintenance()) {
+      return true;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return true;
+    }
+    if (err instanceof HttpErrorResponse) {
+      return err.status === 0 || err.status === 503 || err.error?.code === 'MAINTENANCE_MODE';
+    }
+    return false;
   }
 
   switchHousehold(householdId: string | null): void {
@@ -279,6 +340,9 @@ export class AuthService {
   async checkSession(): Promise<boolean> {
     if (!this.isAuthenticated() || this.isRenewingSession) {
       return false;
+    }
+    if (this.maintenance.isMaintenance()) {
+      return true;
     }
 
     // Proactive continuous refresh: if interval elapsed, refresh before token expires

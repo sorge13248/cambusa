@@ -1,9 +1,10 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Dialog, DialogRef } from '@angular/cdk/dialog';
 import { of } from 'rxjs';
 import { ApiService } from './api.service.js';
 import { AuthService } from './auth.service.js';
+import { MaintenanceService } from './maintenance.service.js';
 import { ConfirmModalComponent } from '../shared/components/confirm-modal/confirm-modal.component.js';
 
 describe('AuthService', () => {
@@ -178,5 +179,51 @@ describe('AuthService', () => {
     expect(service.displayName()).toBe('Single');
     expect(service.pictureUrl()).toBeNull();
     expect(service.initials()).toBe('S');
+  });
+
+  it('preserves cached user and active household during maintenance mode', async () => {
+    localStorage.setItem(
+      'cambusa_auth_user',
+      JSON.stringify({ id: 'u-1', displayName: 'Cached User', pictureUrl: null }),
+    );
+    localStorage.setItem('cambusa_active_household', 'hh-cached');
+
+    const freshTestBed = TestBed.resetTestingModule();
+    freshTestBed.configureTestingModule({
+      providers: [
+        AuthService,
+        ApiService,
+        MaintenanceService,
+        provideHttpClient(),
+        {
+          provide: Dialog,
+          useValue: {
+            open: vi.fn().mockReturnValue({ closed: of(true) }),
+          },
+        },
+      ],
+    });
+
+    const auth = freshTestBed.inject(AuthService);
+    const freshApi = freshTestBed.inject(ApiService);
+    const maintenance = freshTestBed.inject(MaintenanceService);
+
+    vi.spyOn(freshApi, 'getMe').mockRejectedValue(
+      new HttpErrorResponse({
+        status: 503,
+        error: { code: 'MAINTENANCE_MODE' },
+      }),
+    );
+
+    maintenance.enterMaintenance(5, 'Scheduled backup in progress');
+    await auth.init();
+
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.currentUser()?.displayName).toBe('Cached User');
+    expect(auth.activeHouseholdId()).toBe('hh-cached');
+    expect(freshApi.activeHouseholdId()).toBe('hh-cached');
+
+    maintenance.ngOnDestroy();
+    auth.stopSessionPing();
   });
 });
