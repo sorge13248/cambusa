@@ -6,6 +6,9 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "bin": {
+    "cambusa": "dist/cli.js"
+  },
   "scripts": {
     "build": "nest build",
     "deploy": "nest deploy",
@@ -21,7 +24,9 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "migrate:grocy": "tsx src/database/migrate-grocy.ts",
-    "backup:now": "tsx src/database/backup-now.ts"
+    "backup:now": "tsx src/database/backup-now.ts",
+    "cli": "tsx src/cli.ts",
+    "cli:prod": "node dist/cli.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.0",
@@ -38,7 +43,8 @@
     "rxjs": "^7.8.2",
     "sharp": "^0.35.5",
     "tsx": "^4.23.15",
-    "typeorm": "^1.1.3"
+    "typeorm": "^1.1.3",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
@@ -51,6 +57,7 @@
     "@types/node": "^24.0.0",
     "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^7.2.1",
+    "@types/yauzl": "^3.4.0",
     "@vitest/coverage-v8": "^4.1.2",
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2008",

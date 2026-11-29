@@ -22,30 +22,35 @@ export const routes: Routes = [
     path: 'home',
     title: 'Dashboard',
     canActivate: [authGuard],
+    data: { showQuickActions: true },
     loadComponent: () => import('./features/home/home.component.js').then((m) => m.HomeComponent)
   },
   {
     path: 'pantry',
     title: 'Pantry',
     canActivate: [authGuard],
+    data: { showQuickActions: true },
     loadComponent: () => import('./features/pantry/pantry.component.js').then((m) => m.PantryComponent)
   },
   {
     path: 'planner',
     title: 'Planner',
     canActivate: [authGuard],
+    data: { showQuickActions: true },
     loadComponent: () => import('./features/planner/planner.component.js').then((m) => m.PlannerComponent)
   },
   {
     path: 'shopping',
     title: 'Shopping List',
     canActivate: [authGuard],
+    data: { showQuickActions: true },
     loadComponent: () => import('./features/shopping/shopping.component.js').then((m) => m.ShoppingComponent)
   },
   {
     path: 'products',
     title: 'Products Catalog',
     canActivate: [authGuard],
+    data: { showQuickActions: true },
     loadComponent: () => import('./features/products/products.component.js').then((m) => m.ProductsComponent)
   },
   {

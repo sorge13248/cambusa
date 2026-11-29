@@ -28,6 +28,13 @@ export interface BackupResult {
   prunedFiles: string[];
 }
 
+export interface RunBackupOptions {
+  outputPath?: string;
+  prune?: boolean;
+  dbPath?: string;
+  uploadsDir?: string;
+}
+
 interface SqliteConnectionLike {
   backup?: (destinationFile: string) => Promise<unknown>;
 }
@@ -82,7 +89,7 @@ export class BackupService {
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_RETENTION_COUNT;
   }
 
-  async runBackup(trigger: 'cron' | 'manual' = 'cron'): Promise<BackupResult> {
+  async runBackup(trigger: 'cron' | 'manual' = 'cron', options?: RunBackupOptions): Promise<BackupResult> {
     if (this.running) {
       throw new Error('A backup is already in progress');
     }
@@ -100,24 +107,33 @@ export class BackupService {
         await new Promise((res) => setTimeout(res, graceMs));
       }
 
-      const backupDir = this.resolveBackupDir();
-      mkdirSync(backupDir, { recursive: true });
-
       const now = new Date();
       const timestamp = this.formatTimestamp(now);
-      const fileName = `${BACKUP_PREFIX}${timestamp}${BACKUP_EXTENSION}`;
-      const finalZipPath = join(backupDir, fileName);
+      const defaultFileName = `${BACKUP_PREFIX}${timestamp}${BACKUP_EXTENSION}`;
+
+      const customOutput = options?.outputPath?.trim();
+      const backupDir = customOutput
+        ? dirname(isAbsolute(customOutput) ? customOutput : resolve(process.cwd(), customOutput))
+        : this.resolveBackupDir();
+      mkdirSync(backupDir, { recursive: true });
+
+      const finalZipPath = customOutput
+        ? isAbsolute(customOutput)
+          ? customOutput
+          : resolve(process.cwd(), customOutput)
+        : join(backupDir, defaultFileName);
+      const fileName = basename(finalZipPath);
       tmpZipPath = join(backupDir, `.${fileName}.tmp`);
 
       tempDir = mkdtempSync(join(tmpdir(), 'cambusa-backup-'));
-      const dbPath = resolveDatabasePath();
+      const dbPath = options?.dbPath ?? resolveDatabasePath();
       const dbSnapshotName =
         dbPath === ':memory:' || dbPath.startsWith('file::memory:') ? 'cambusa.sqlite' : basename(dbPath);
       const tempDbPath = join(tempDir, dbSnapshotName);
 
       await this.createDatabaseSnapshot(dbPath, tempDbPath);
 
-      const uploadsDir = resolveUploadsDir();
+      const uploadsDir = options?.uploadsDir ?? resolveUploadsDir();
       const uploadsIncluded = existsSync(uploadsDir) && statSync(uploadsDir).isDirectory();
 
       const metadata = {
@@ -135,7 +151,8 @@ export class BackupService {
       tmpZipPath = null;
 
       const sizeBytes = statSync(finalZipPath).size;
-      const prunedFiles = this.pruneOldBackups(backupDir, this.getRetentionCount());
+      const shouldPrune = options?.prune ?? !customOutput;
+      const prunedFiles = shouldPrune ? this.pruneOldBackups(backupDir, this.getRetentionCount()) : [];
 
       this.logger.log(
         `Backup completed: ${finalZipPath} (${sizeBytes} bytes, uploads=${uploadsIncluded}, pruned=${prunedFiles.length})`,

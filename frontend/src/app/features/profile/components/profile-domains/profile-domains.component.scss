@@ -8,6 +8,39 @@
   margin-bottom: 4px;
 }
 
+.domain-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.freezer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent, #38bdf8);
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.unit-plural {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.btn-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .glass-card {
   background: var(--glass-card-bg, rgba(30, 41, 59, 0.5));
   backdrop-filter: var(--glass-blur, blur(16px));

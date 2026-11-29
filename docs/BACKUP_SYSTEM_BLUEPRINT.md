@@ -65,11 +65,12 @@ Cron Tick (or Manual CLI)
 ## 4. Backend Implementation Contract
 
 ### 4.1 `MaintenanceService` (Singleton)
-Holds in-memory state:
-- `isActive(): boolean`
+Holds in-memory state and also supports cross-process lockfiles (`.cambusa-maintenance.lock` next to `DB_PATH`) for external CLI operations such as `restore`:
+- `isActive(): boolean` — checks both in-memory `active` state and `.cambusa-maintenance.lock`.
 - `enable(reason?: string): void` — sets `active = true`, `startedAt = new Date().toISOString()`, `reason`.
 - `disable(): void` — sets `active = false`, `startedAt = null`, `reason = null`.
 - `getStatus()` — returns `{ maintenance, startedAt, reason, retryAfterSeconds: 5 }`.
+- `checkRestoreCompleted()` — polls for `.cambusa-restore-completed` (`restoredAt > bootTime`) and triggers graceful shutdown (`SIGTERM`) so `supervisord` restarts the backend with a fresh database handle.
 
 ### 4.2 `@BypassMaintenance()` Decorator & Global `MaintenanceGuard`
 - Register `MaintenanceGuard` globally (e.g. `APP_GUARD` in NestJS, or first middleware in Express/Fastify) so it executes **before** authentication and tenant guards.

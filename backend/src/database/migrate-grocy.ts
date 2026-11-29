@@ -486,6 +486,7 @@ export async function runMigration(cliOpts?: MigrationOptions): Promise<void> {
             try {
               const fileBuffer = await readFile(candidatePath);
               const webpBuffer = await sharp(fileBuffer)
+                .rotate()
                 .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
                 .webp({ quality: 85 })
                 .toBuffer();

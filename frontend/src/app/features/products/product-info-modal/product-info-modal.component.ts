@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { Subscription } from 'rxjs';
@@ -32,6 +32,7 @@ import {
   ProductStore,
 } from '../../../core/models.js';
 import { ApiService } from '../../../core/api.service.js';
+import { SyncService } from '../../../core/sync.service.js';
 import { compareByNumericOrder } from '../../../core/sorting.utils.js';
 import { CollapsibleSectionComponent } from '../../../shared/components/collapsible-section/collapsible-section.component.js';
 import { StarRatingComponent } from '../../../shared/components/star-rating/star-rating.component.js';
@@ -88,7 +89,28 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   private readonly dialog = inject(Dialog);
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
+  private readonly syncService = inject(SyncService, { optional: true });
   readonly detailView = viewChild(ProductDetailViewComponent);
+
+  private lastSyncCounter = 0;
+
+  constructor() {
+    this.lastSyncCounter = this.syncService?.onSyncCompleted() ?? 0;
+    effect(() => {
+      const syncCounter = this.syncService?.onSyncCompleted() ?? 0;
+      if (syncCounter > this.lastSyncCounter) {
+        this.lastSyncCounter = syncCounter;
+        if (this.mode() === 'info') {
+          const productId = this.modalData().product?.id;
+          if (productId && typeof this.api.getProduct === 'function') {
+            void this.api.getProduct(productId).then((fresh) => {
+              this.modalData.update((current) => ({ ...current, product: fresh }));
+            }).catch(() => {});
+          }
+        }
+      }
+    });
+  }
 
   readonly mode = signal<'info' | 'edit'>('info');
   readonly modalData = signal<ProductInfoModalData>(this.rawData);

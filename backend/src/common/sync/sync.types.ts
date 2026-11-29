@@ -14,6 +14,7 @@ import {
 
 export interface SyncPayloadDto {
   lastSyncAt: string | null;
+  syncEpoch?: string | null;
   changes?: {
     products?: Array<Partial<Product>>;
     productRatings?: Array<Partial<ProductRating>>;
@@ -29,11 +30,14 @@ export interface SyncPayloadDto {
       customFields?: Array<Partial<ProductCustomField>>;
     };
     deletions?: Array<{ entityType: string; entityId: string }>;
+    pictureRotations?: Array<{ productId: string; fileName: string; degrees: number }>;
   };
 }
 
 export interface SyncResponseDto {
   syncedAt: string;
+  syncEpoch?: string;
+  fullReset?: boolean;
   serverChanges: {
     products: Product[];
     productRatings?: ProductRating[];

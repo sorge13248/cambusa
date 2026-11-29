@@ -30,6 +30,31 @@
           }
         </select>
 
+        <select [(ngModel)]="filterLocationId" (ngModelChange)="onFilterChange()">
+          <option value="">All Locations</option>
+          @for (loc of locations(); track loc.id) {
+            <option [value]="loc.id">{{ loc.name }}</option>
+          }
+        </select>
+
+        <select [(ngModel)]="filterStoreId" (ngModelChange)="onFilterChange()">
+          <option value="">All Stores</option>
+          @for (s of stores(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+
+        @if (filterAisle) {
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            (click)="clearAisleFilter()"
+            title="Clear aisle filter"
+          >
+            Aisle: {{ filterAisle }} ×
+          </button>
+        }
+
         <select [(ngModel)]="filterStatus" (ngModelChange)="onFilterChange()">
           <option value="all">All Statuses</option>
           <option value="active">Active Only</option>
@@ -194,7 +219,7 @@
   }
 
   <!-- Floating Action Button -->
-  <div class="fab-container has-quick-footer">
+  <div class="fab-container">
     <button
       type="button"
       class="fab-btn fab-primary"
@@ -207,6 +232,4 @@
       </span>
     </button>
   </div>
-
-  <app-quick-actions-footer (stockChanged)="loadData()"></app-quick-actions-footer>
 </div>

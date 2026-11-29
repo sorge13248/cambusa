@@ -11,7 +11,10 @@ import {
   LucideBell,
   LucideGlobe,
   LucideKey,
+  LucideLayers,
+  LucideMapPin,
   LucidePackage,
+  LucideScale,
   LucideShoppingCart,
   LucideSlidersHorizontal,
   LucideStore,
@@ -24,7 +27,20 @@ export interface TabItem<T = string> {
   id: T;
   label: string;
   icon?: string;
-  lucideIcon?: 'user' | 'zap' | 'utensils' | 'bell' | 'key' | 'globe' | 'store' | 'shopping-cart' | 'package' | string;
+  lucideIcon?:
+    | 'user'
+    | 'zap'
+    | 'utensils'
+    | 'bell'
+    | 'key'
+    | 'globe'
+    | 'store'
+    | 'shopping-cart'
+    | 'package'
+    | 'map-pin'
+    | 'scale'
+    | 'layers'
+    | string;
   badge?: string | number | null;
   badgeVariant?: 'neutral' | 'success' | 'warning' | 'danger';
   disabled?: boolean;
@@ -43,7 +59,10 @@ export type TabViewVariant = 'default' | 'subtle' | 'pill';
     LucideBell,
     LucideGlobe,
     LucideKey,
+    LucideLayers,
+    LucideMapPin,
     LucidePackage,
+    LucideScale,
     LucideShoppingCart,
     LucideSlidersHorizontal,
     LucideStore,

@@ -388,4 +388,156 @@ describe('PlannerComponent', () => {
     expect(mockApi.deleteMealPlanEntry).toHaveBeenCalledWith('mp-from-alert');
     expect(component.entries().some((e) => e.id === 'mp-from-alert')).toBe(false);
   });
+
+  it('should not activate nav button blink or navigate on hover when not dragging', () => {
+    vi.useFakeTimers();
+    try {
+      const el: HTMLElement = fixture.nativeElement;
+      const nextBtn = el.querySelector<HTMLButtonElement>('button[title="Next week"]')!;
+
+      nextBtn.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+
+      expect(component.dragHoveredNavAction()).toBeNull();
+      expect(nextBtn.classList.contains('is-drag-hover-active')).toBe(false);
+
+      vi.advanceTimersByTime(1000);
+      expect(component.weekOffset()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should blink and trigger previous, today, and next buttons after 1 second hover while dragging', () => {
+    vi.useFakeTimers();
+    try {
+      const el: HTMLElement = fixture.nativeElement;
+      const prevBtn = el.querySelector<HTMLButtonElement>('button[title="Previous week"]')!;
+      const nextBtn = el.querySelector<HTMLButtonElement>('button[title="Next week"]')!;
+      const todayBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('.week-controls button')).find(
+        (b) => b.textContent?.trim() === 'Today',
+      )!;
+
+      component.onAlertDragStarted();
+
+      // Hover over Next button -> blinks immediately, executes after 1000ms, repeats every 1000ms
+      nextBtn.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      expect(component.dragHoveredNavAction()).toBe('next');
+      expect(nextBtn.classList.contains('is-drag-hover-active')).toBe(true);
+
+      vi.advanceTimersByTime(999);
+      expect(component.weekOffset()).toBe(0);
+
+      vi.advanceTimersByTime(1);
+      expect(component.weekOffset()).toBe(1);
+
+      vi.advanceTimersByTime(1000);
+      expect(component.weekOffset()).toBe(2);
+
+      nextBtn.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      expect(component.dragHoveredNavAction()).toBeNull();
+      expect(nextBtn.classList.contains('is-drag-hover-active')).toBe(false);
+
+      // Hover over Today button -> returns to weekOffset 0 after 1000ms
+      todayBtn.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      expect(todayBtn.classList.contains('is-drag-hover-active')).toBe(true);
+
+      vi.advanceTimersByTime(1000);
+      fixture.detectChanges();
+      expect(component.weekOffset()).toBe(0);
+      expect(component.dragHoveredNavAction()).toBeNull();
+
+      // Hover over Previous button -> navigates back after 1000ms
+      prevBtn.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      expect(prevBtn.classList.contains('is-drag-hover-active')).toBe(true);
+
+      vi.advanceTimersByTime(1000);
+      expect(component.weekOffset()).toBe(-1);
+
+      component.onAlertDragEnded();
+      fixture.detectChanges();
+      expect(component.dragHoveredNavAction()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should cancel pending nav hover execution when leaving before 1 second', () => {
+    vi.useFakeTimers();
+    try {
+      const el: HTMLElement = fixture.nativeElement;
+      const nextBtn = el.querySelector<HTMLButtonElement>('button[title="Next week"]')!;
+
+      component.onAlertDragStarted();
+      nextBtn.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      expect(component.dragHoveredNavAction()).toBe('next');
+
+      vi.advanceTimersByTime(500);
+      nextBtn.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      expect(component.dragHoveredNavAction()).toBeNull();
+
+      vi.advanceTimersByTime(1000);
+      expect(component.weekOffset()).toBe(0);
+      component.onAlertDragEnded();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should keep dragged chip alive across week switches and move it even to the same column index', async () => {
+    component.isDesktop.set(true);
+    const week1Date = component.weekDays()[0].date;
+    const entry = {
+      id: 'mp-cross-week',
+      householdId: 'h1',
+      date: week1Date,
+      mealSlot: 'lunch' as const,
+      productId: 'p1',
+      userId: 'u1',
+      sortOrder: 0,
+      createdAt: '2026-11-23T10:00:00.000Z',
+      updatedAt: '2026-11-23T10:00:00.000Z',
+    };
+    component.entries.set([entry]);
+    fixture.detectChanges();
+
+    const vm = component.getCellEntries(week1Date, 'lunch')[0];
+    component.onChipDragStarted(vm, 0, 'lunch');
+    component.nextWeek();
+    fixture.detectChanges();
+
+    const week2Date = component.weekDays()[0].date;
+    expect(week2Date).not.toBe(week1Date);
+    expect(component.getRenderCellEntries(week2Date, 'lunch', 0).some((item) => item.entry.id === 'mp-cross-week')).toBe(
+      true,
+    );
+
+    const sameContainer = { data: { date: week2Date, mealSlot: 'lunch' } } as any;
+    await component.onEntryDrop({
+      previousIndex: 0,
+      currentIndex: 0,
+      previousContainer: sameContainer,
+      container: sameContainer,
+      item: { data: vm } as any,
+      isPointerOverContainer: true,
+      distance: { x: 0, y: 0 },
+      dropPoint: { x: 0, y: 0 },
+      event: new MouseEvent('mouseup'),
+    });
+
+    expect(mockApi.updateMealPlanEntry).toHaveBeenCalledWith('mp-cross-week', {
+      date: week2Date,
+      mealSlot: 'lunch',
+      sortOrder: 0,
+    });
+
+    component.onChipDragEnded();
+    expect(component.entries()[0].date).toBe(week2Date);
+  });
 });

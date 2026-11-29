@@ -1,10 +1,12 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MoreThan, Repository } from 'typeorm';
 import { compareByName, compareByNumericOrder } from '../common/sorting.utils.js';
 import { SyncPayloadDto, SyncResponseDto } from '../common/sync/sync.types.js';
+import { readSyncEpoch } from './maintenance.service.js';
+import { ProductsService } from './products.service.js';
 import { resolveUploadsDir } from '../load-env.js';
 import {
   Location,
@@ -24,6 +26,8 @@ import {
 
 @Injectable()
 export class SyncService {
+  private readonly logger = new Logger(SyncService.name);
+
   constructor(
     @InjectRepository(Product)
     private readonly productsRepository: Repository<Product>,
@@ -55,12 +59,16 @@ export class SyncService {
     @Optional()
     @InjectRepository(ProductStore)
     private readonly productStoresRepository?: Repository<ProductStore>,
+    @Optional()
+    private readonly productsService?: ProductsService,
   ) {}
 
   async sync(householdId: string, payload: SyncPayloadDto, currentUserId?: string): Promise<SyncResponseDto> {
     const serverTime = new Date().toISOString();
-    const lastSyncDate = payload.lastSyncAt ? new Date(payload.lastSyncAt) : null;
-    const changes = payload.changes ?? {};
+    const currentEpoch = readSyncEpoch();
+    const epochMismatch = Boolean(payload.syncEpoch && payload.syncEpoch !== currentEpoch);
+    const lastSyncDate = !epochMismatch && payload.lastSyncAt ? new Date(payload.lastSyncAt) : null;
+    const changes = epochMismatch ? {} : (payload.changes ?? {});
 
     // 1. Ingest client mutations
     if (changes.catalogs?.units) {
@@ -148,6 +156,26 @@ export class SyncService {
           await this.productsRepository.save(existing);
         } else {
           await this.productsRepository.save(this.productsRepository.create({ ...p, householdId }));
+        }
+      }
+    }
+
+    const rotatedProductIds = new Set<string>();
+    if (changes.pictureRotations && this.productsService) {
+      for (const rot of changes.pictureRotations) {
+        if (!rot.productId || !rot.fileName || !rot.degrees) continue;
+        try {
+          await this.productsService.rotateProductPicture(
+            rot.productId,
+            householdId,
+            rot.fileName,
+            rot.degrees,
+          );
+          rotatedProductIds.add(rot.productId);
+        } catch (err) {
+          this.logger.warn(
+            `Failed to rotate picture ${rot.fileName} for product ${rot.productId}: ${err instanceof Error ? err.message : String(err)}`,
+          );
         }
       }
     }
@@ -290,12 +318,23 @@ export class SyncService {
     }
 
     // 2. Query Server Changes & Tombstones since lastSyncDate
+    // SQLite DATETIME columns have 1-second precision (no milliseconds), so subtract 1s from
+    // lastSyncDate to avoid missing rows updated within the same second as the previous sync.
+    const effectiveSince = lastSyncDate ? new Date(lastSyncDate.getTime() - 1000) : null;
     const filter = (_entity?: string) => {
-      if (!lastSyncDate) return { householdId };
-      return { householdId, updatedAt: MoreThan(lastSyncDate) };
+      if (!effectiveSince) return { householdId };
+      return { householdId, updatedAt: MoreThan(effectiveSince) };
     };
 
     const rawServerProducts = await this.productsRepository.find({ where: filter('product') });
+    for (const rotatedId of rotatedProductIds) {
+      if (!rawServerProducts.some((p) => p.id === rotatedId)) {
+        const rotatedProd = await this.productsRepository.findOne({ where: { id: rotatedId, householdId } });
+        if (rotatedProd) {
+          rawServerProducts.push(rotatedProd);
+        }
+      }
+    }
     let serverProducts: Array<Product & { stores?: ProductStore[] }> = rawServerProducts;
     if (rawServerProducts.length > 0 && this.productStoresRepository) {
       const allProductStores = await this.productStoresRepository.find({ where: { householdId } });
@@ -338,6 +377,8 @@ export class SyncService {
 
     return {
       syncedAt: serverTime,
+      syncEpoch: currentEpoch,
+      fullReset: epochMismatch,
       serverChanges: {
         products: serverProducts,
         productRatings: serverRatings,

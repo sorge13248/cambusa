@@ -17,7 +17,15 @@ import {
 
 export interface SyncQueueItem {
   id: string;
-  entity: 'product' | 'product_rating' | 'stock' | 'shopping_item' | 'shopping_list' | 'meal_plan_entry' | 'catalog';
+  entity:
+    | 'product'
+    | 'product_rating'
+    | 'stock'
+    | 'shopping_item'
+    | 'shopping_list'
+    | 'meal_plan_entry'
+    | 'catalog'
+    | 'picture_rotation';
   action: 'create' | 'update' | 'delete' | 'reorder';
   payload: any;
   createdAt: number;
@@ -198,6 +206,73 @@ export class OfflineStorageService {
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
       tx.objectStore(STORE_PRODUCTS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  /**
+   * Cleans up local cascade-dependent records (stock, shopping items, meal plan entries,
+   * ratings, and child product parent links) when a product is deleted.
+   */
+  async deleteProductRelatedData(productId: string): Promise<void> {
+    for (const p of this.memoryStore.products.values()) {
+      if (p.parentProductId === productId) {
+        p.parentProductId = null;
+      }
+    }
+    for (const [id, item] of this.memoryStore.stock.entries()) {
+      if (item.productId === productId) {
+        this.memoryStore.stock.delete(id);
+      }
+    }
+    for (const [id, item] of this.memoryStore.shopping.entries()) {
+      if (item.productId === productId) {
+        this.memoryStore.shopping.delete(id);
+      }
+    }
+    for (const [id, entry] of this.memoryStore.mealPlanEntries.entries()) {
+      if (entry.productId === productId) {
+        this.memoryStore.mealPlanEntries.delete(id);
+      }
+    }
+
+    await this.deleteProductRatingsByProduct(productId);
+
+    const db = await this.getDB();
+    if (!db) return;
+
+    return new Promise((resolve) => {
+      const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK, STORE_SHOPPING, STORE_MEAL_PLAN], 'readwrite');
+
+      const productsStore = tx.objectStore(STORE_PRODUCTS);
+      const productsReq = productsStore.getAll();
+      productsReq.onsuccess = () => {
+        const list: Product[] = productsReq.result || [];
+        for (const p of list) {
+          if (p.parentProductId === productId) {
+            productsStore.put({ ...p, parentProductId: null });
+          }
+        }
+      };
+
+      const deleteByProductId = (storeName: string) => {
+        const store = tx.objectStore(storeName);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const list: Array<{ id: string; productId?: string | null }> = req.result || [];
+          for (const item of list) {
+            if (item.productId === productId) {
+              store.delete(item.id);
+            }
+          }
+        };
+      };
+
+      deleteByProductId(STORE_STOCK);
+      deleteByProductId(STORE_SHOPPING);
+      deleteByProductId(STORE_MEAL_PLAN);
+
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });

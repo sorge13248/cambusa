@@ -16,7 +16,6 @@ import { SyncService } from '../../core/sync.service.js';
 import { UndoService } from '../../core/undo.service.js';
 import { NextItemDto, NextResponseDto } from '../../core/models.js';
 import { PantryActionModalComponent } from '../pantry/pantry-action-modal/pantry-action-modal.component.js';
-import { QuickActionsFooterComponent } from '../../shared/components/quick-actions-footer/quick-actions-footer.component.js';
 import { ExpirationAlertsComponent } from '../../shared/components/expiration-alerts/expiration-alerts.component.js';
 
 @Component({
@@ -29,7 +28,6 @@ import { ExpirationAlertsComponent } from '../../shared/components/expiration-al
     LucideBoxes,
     LucideClock,
     LucidePackage,
-    QuickActionsFooterComponent,
     ExpirationAlertsComponent,
   ],
   templateUrl: './home.component.html',
@@ -159,10 +157,6 @@ export class HomeComponent implements OnInit, OnDestroy {
     } catch {
       // If silent recompute fails, keep existing display
     }
-  }
-
-  onQuickStockChanged(): void {
-    this.recomputeSilently();
   }
 
   applyOptimisticAction(res: any): void {

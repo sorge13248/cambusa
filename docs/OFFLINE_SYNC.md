@@ -82,7 +82,7 @@ sequenceDiagram
     participant DB as SQLite (TypeORM)
 
     Client->>Client: Read sync_queue items, deletions & lastSyncAt_v2_<householdId>
-    Client->>Engine: POST /api/sync { lastSyncAt, changes: { products, stock, shoppingListItems, shoppingLists, catalogs }, deletions }
+    Client->>Engine: POST /api/sync { lastSyncAt, changes: { products, stock, shoppingListItems, shoppingLists, catalogs, pictureRotations }, deletions }
     
     activate Engine
     Note over Engine: Phase 1: Ingest Client Deletions & Changes (LWW)
