@@ -3,6 +3,64 @@ export interface User {
   email: string | null;
   displayName: string;
   pictureUrl: string | null;
+  isAdmin?: boolean;
+}
+
+export interface AdminUserDto {
+  id: string;
+  subject: string;
+  email: string | null;
+  displayName: string;
+  pictureUrl: string | null;
+  isAdmin: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminBackupFileDto {
+  fileName: string;
+  sizeBytes: number;
+  createdAt: string;
+  isPreRestore: boolean;
+}
+
+export interface AdminBackupResultDto {
+  filePath: string;
+  fileName: string;
+  sizeBytes: number;
+  createdAt: string;
+  uploadsIncluded: boolean;
+  prunedFiles: string[];
+}
+
+export interface AdminRestoreResultDto {
+  restoredDbPath: string;
+  restoredUploadsDir: string | null;
+  uploadsRestored: boolean;
+  safetyBackupPath: string | null;
+  restarting: boolean;
+}
+
+export type CliPromptAnswerValue = boolean | string;
+
+export interface CliPromptOption {
+  id: string;
+  label: string;
+  cliTokens: string[];
+  value: CliPromptAnswerValue;
+  variant?: 'primary' | 'secondary' | 'danger';
+  isDefault?: boolean;
+}
+
+export interface CliPromptDefinition {
+  id: string;
+  command: string;
+  title: string;
+  question: string;
+  warning?: string;
+  type: 'confirm' | 'choice';
+  options: CliPromptOption[];
+  abortOnValue?: CliPromptAnswerValue;
 }
 
 export interface UserHouseholdSummary {

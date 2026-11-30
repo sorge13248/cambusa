@@ -117,4 +117,52 @@ describe('ShoppingAddModalComponent', () => {
       }),
     );
   });
+
+  it('should allow selecting a different shopping list when multiple lists exist', async () => {
+    mockApiService.getShoppingLists.mockResolvedValueOnce([
+      { id: 'list-default', name: 'Groceries', isDefault: true },
+      { id: 'list-party', name: 'Party', isDefault: false },
+    ]);
+
+    const multiListData: ShoppingAddModalData = {
+      products: mockData.products,
+      stores: mockData.stores,
+      initialProduct: { id: 'p1', name: 'Milk' } as any,
+    };
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ShoppingAddModalComponent],
+      providers: [
+        { provide: DIALOG_DATA, useValue: multiListData },
+        { provide: DialogRef, useValue: mockDialogRef },
+        { provide: Dialog, useValue: mockDialog },
+        { provide: ApiService, useValue: mockApiService },
+      ],
+    }).compileComponents();
+
+    const multiFixture = TestBed.createComponent(ShoppingAddModalComponent);
+    const multiComponent = multiFixture.componentInstance;
+    multiFixture.detectChanges();
+    await multiFixture.whenStable();
+    multiFixture.detectChanges();
+
+    expect(multiComponent.shoppingLists().length).toBe(2);
+    expect(multiComponent.selectedShoppingListId).toBe('list-default');
+    expect(multiComponent.isDirty()).toBe(false);
+
+    const selectEl = multiFixture.nativeElement.querySelector('#shopping-list-select') as HTMLSelectElement;
+    expect(selectEl).toBeTruthy();
+
+    multiComponent.selectedShoppingListId = 'list-party';
+    expect(multiComponent.isDirty()).toBe(true);
+
+    await multiComponent.save();
+    expect(mockApiService.addShoppingItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shoppingListId: 'list-party',
+        productId: 'p1',
+      }),
+    );
+  });
 });

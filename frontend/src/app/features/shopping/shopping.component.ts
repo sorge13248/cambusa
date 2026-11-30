@@ -465,6 +465,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
       data: {
         products: this.products(),
         stores: this.stores(),
+        shoppingLists: this.shoppingLists(),
         shoppingListId: curr?.id,
         defaultStoreId: curr?.storeId || this.selectedStoreId || null,
       },
@@ -484,6 +485,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
       data: {
         products: this.products(),
         stores: this.stores(),
+        shoppingLists: this.shoppingLists(),
         shoppingListId: curr?.id,
         defaultStoreId: curr?.storeId || this.selectedStoreId || null,
         itemToEdit: item,

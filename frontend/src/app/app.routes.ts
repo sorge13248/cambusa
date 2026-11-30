@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth.guard.js';
+import { adminGuard, authGuard, guestGuard } from './core/auth.guard.js';
 
 export const routes: Routes = [
   {
@@ -68,6 +68,12 @@ export const routes: Routes = [
     title: 'Profile & Settings',
     canActivate: [authGuard],
     loadComponent: () => import('./features/profile/profile.component.js').then((m) => m.ProfileComponent)
+  },
+  {
+    path: 'admin',
+    title: 'System Admin',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./features/admin/admin.component.js').then((m) => m.AdminComponent)
   },
   {
     path: '**',

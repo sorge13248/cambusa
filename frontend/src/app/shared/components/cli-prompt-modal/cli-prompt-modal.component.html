@@ -1,0 +1,52 @@
+<section class="cli-prompt-modal-shell" role="alertdialog" aria-modal="true">
+  <header class="modal-header">
+    <div class="modal-title-row">
+      <h3 class="modal-title">{{ data.prompt.title }}</h3>
+      <div class="modal-header-actions">
+        @if (data.totalSteps && data.totalSteps > 1 && data.stepIndex !== undefined) {
+          <span class="step-badge">Step {{ data.stepIndex + 1 }} / {{ data.totalSteps }}</span>
+        }
+        <button
+          type="button"
+          class="modal-close-btn"
+          (click)="dismiss()"
+          aria-label="Close and cancel"
+          title="Close and cancel"
+        >
+          <svg lucideX [size]="18"></svg>
+        </button>
+      </div>
+    </div>
+
+    @if (data.contextLines?.length) {
+      <div class="context-box">
+        @for (line of data.contextLines; track $index) {
+          <div class="context-line">{{ line }}</div>
+        }
+      </div>
+    }
+
+    @if (data.prompt.warning) {
+      <div class="warning-banner" role="alert">
+        {{ data.prompt.warning }}
+      </div>
+    }
+
+    <p class="modal-question">{{ data.prompt.question }}</p>
+  </header>
+
+  <footer class="modal-footer">
+    @for (option of data.prompt.options; track option.id) {
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="option.variant === 'primary'"
+        [class.btn-danger]="option.variant === 'danger'"
+        [class.btn-secondary]="!option.variant || option.variant === 'secondary'"
+        (click)="selectOption(option)"
+      >
+        {{ option.label }}
+      </button>
+    }
+  </footer>
+</section>

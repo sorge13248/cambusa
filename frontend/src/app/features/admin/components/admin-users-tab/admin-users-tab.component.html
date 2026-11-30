@@ -1,0 +1,72 @@
+<section class="retro-panel">
+  <div class="retro-toolbar">
+    <div class="retro-toolbar-info">
+      <span class="retro-label">USERS DIRECTORY</span>
+      <span class="retro-count">{{ users().length }} total</span>
+    </div>
+    <button
+      type="button"
+      class="retro-btn"
+      [disabled]="isLoading()"
+      (click)="loadUsers()"
+    >
+      <svg lucideRefreshCw [size]="13"></svg>
+      {{ isLoading() ? 'Loading...' : 'Refresh' }}
+    </button>
+  </div>
+
+  <div class="retro-table-wrap">
+    <table class="retro-table">
+      <thead>
+        <tr>
+          <th>Display Name</th>
+          <th>Email</th>
+          <th>Subject</th>
+          <th>UUID</th>
+          <th>Role</th>
+          <th>Created</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (users().length === 0 && !isLoading()) {
+          <tr>
+            <td colspan="7" class="retro-empty">No users found.</td>
+          </tr>
+        }
+        @for (user of users(); track user.id) {
+          <tr [class.is-self]="isCurrentUser(user)">
+            <td class="cell-strong">
+              {{ user.displayName }}
+              @if (isCurrentUser(user)) {
+                <span class="retro-tag">[YOU]</span>
+              }
+            </td>
+            <td class="cell-mono">{{ user.email || '(none)' }}</td>
+            <td class="cell-mono cell-truncate" [title]="user.subject">{{ user.subject }}</td>
+            <td class="cell-mono cell-id" [title]="user.id">{{ user.id }}</td>
+            <td>
+              <span class="retro-status" [class.status-admin]="user.isAdmin" [class.status-user]="!user.isAdmin">
+                {{ user.isAdmin ? '[ADMIN]' : '[USER]' }}
+              </span>
+            </td>
+            <td class="cell-mono cell-nowrap">{{ formatDate(user.createdAt) }}</td>
+            <td class="cell-actions">
+              <button
+                type="button"
+                class="retro-btn"
+                [class.retro-btn-danger]="user.isAdmin"
+                [class.retro-btn-primary]="!user.isAdmin"
+                [disabled]="pendingUserId() === user.id || (isCurrentUser(user) && user.isAdmin)"
+                [title]="isCurrentUser(user) && user.isAdmin ? 'Cannot revoke your own admin status from the web UI' : ''"
+                (click)="toggleUserAdmin(user)"
+              >
+                {{ user.isAdmin ? 'Revoke Admin' : 'Make Admin' }}
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

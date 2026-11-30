@@ -85,8 +85,9 @@ Whenever **ANY** modification is made to the software (including features, archi
    - Never use `NgModule`. All Angular components, pipes, and directives must be `standalone: true`.
    - Use Angular Signals (`signal()`, `computed()`, `effect()`) for reactive state management.
 
-7. **Strict 4-File Angular Component Structure**:
+7. **Strict 4-File Angular Component Structure & Standalone Tab Components**:
    - Every Angular component MUST be structured across 4 dedicated files: `<name>.component.ts`, `<name>.component.html`, `<name>.component.scss`, and `<name>.component.spec.ts`. Inline templates or inline styles are prohibited.
+   - **Standalone Tab Components**: Whenever a page uses tabs (`TabViewComponent` or any tabbed UI), EVERY tab's content MUST be implemented as its own standalone 4-file Angular component (never inline tab markup inside the parent page component).
 
 8. **10-Second Reversible Stock Mutations**:
    - All stock inventory alterations (consume, purchase, move, quick expiration adjustments) MUST register an inverse compensation closure with `UndoService` to provide a persistent 10-second undo window via `UndoToastComponent`.
@@ -96,6 +97,7 @@ Whenever **ANY** modification is made to the software (including features, archi
    - **Writes (Create / Update / Delete)**: Write immediately to IndexedDB via `OfflineStorageService`, enqueue the operation to `sync_queue`, and trigger `SyncService.sync()` in the background (`POST /api/sync` handles all persistence and reconciliation with the backend).
    - **Reads**: Serve domain data from IndexedDB (`OfflineStorageService`) rather than direct REST `GET` calls once the household is hydrated.
    - **STRICT PROHIBITION**: NEVER perform direct REST `GET`/`POST`/`PUT`/`PATCH`/`DELETE` calls from the frontend to the backend for domain data CRUD. If a new domain operation or entity needs backend persistence, extend the `POST /api/sync` payload (`SyncPayloadDto`) and `SyncService` rather than calling a dedicated REST endpoint from the frontend. (Only non-domain endpoints such as auth/OIDC, admin/backup, external integrations, and raw binary multipart file uploads are exempt.)
+   - **Online-Only `/admin` Rule (No PWA / No Offline-First)**: The `/admin` system administration console and all administrative/backup/restore operations MUST NOT be PWA or offline-first (never store admin data in IndexedDB, never enqueue to `sync_queue`, and never cache `/api/admin/*` in the Service Worker); they MUST call backend REST APIs directly.
 
 ---
 
