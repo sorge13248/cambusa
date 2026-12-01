@@ -590,4 +590,64 @@ describe('ApiService', () => {
     const queue = await storage.getQueue();
     expect(queue.some((q) => q.entity === 'product' && q.action === 'delete' && q.payload?.id === 'p-parent')).toBe(true);
   });
+
+  it('records stock history for purchase, open, move, and consume, and respects skipHistory/deleteStockHistoryEntry', async () => {
+    api.activeHouseholdId.set('hh-hist');
+    await storage.saveCatalogs('hh-hist', {
+      units: [{ id: 'u-1', householdId: 'hh-hist', name: 'Bottle', namePlural: 'Bottles', description: null, active: true }],
+      groups: [],
+      locations: [
+        { id: 'loc-1', householdId: 'hh-hist', name: 'Pantry', description: null, isFreezer: false, active: true },
+        { id: 'loc-2', householdId: 'hh-hist', name: 'Fridge', description: null, isFreezer: false, active: true },
+      ],
+      stores: [],
+    });
+    await storage.saveProducts([
+      {
+        id: 'p-oil',
+        householdId: 'hh-hist',
+        name: 'Olive Oil',
+        quStockId: 'u-1',
+        active: true,
+      } as unknown as Product,
+    ]);
+    vi.spyOn(syncService, 'sync').mockResolvedValue(true);
+
+    const added = await api.addStock({
+      productId: 'p-oil',
+      amount: 2,
+      locationId: 'loc-1',
+    });
+    expect(added.historyId).toBeTruthy();
+
+    const opened = await api.openStock(added.id, 1);
+    expect(opened.historyId).toBeTruthy();
+
+    const moved = await api.transferStock({
+      productId: 'p-oil',
+      stockItemId: opened.openedStockItem.id,
+      toLocationId: 'loc-2',
+      amount: 1,
+    });
+    expect(moved.historyId).toBeTruthy();
+
+    const consumed = await api.consumeStock(opened.openedStockItem.id, 1, { isSpoiled: true });
+    expect(consumed.historyId).toBeTruthy();
+
+    const history = await api.getProductHistory('p-oil');
+    expect(history.map((h) => h.action).sort()).toEqual(['consume', 'move', 'open', 'purchase']);
+
+    const moveEntry = history.find((h) => h.action === 'move');
+    expect(moveEntry?.details.fromLocationName).toBe('Pantry');
+    expect(moveEntry?.details.toLocationName).toBe('Fridge');
+    expect(moveEntry?.details.unitName).toBe('Bottle');
+
+    // skipHistory should not create a new history entry
+    await api.addStock({ productId: 'p-oil', amount: 1, locationId: 'loc-1' }, { skipHistory: true });
+    expect((await api.getProductHistory('p-oil')).length).toBe(4);
+
+    // deleteStockHistoryEntry removes locally and enqueues deletion
+    await api.deleteStockHistoryEntry(consumed.historyId!);
+    expect((await api.getProductHistory('p-oil')).length).toBe(3);
+  });
 });

@@ -9,6 +9,7 @@ import {
   LucideChevronRight,
   LucideClock,
   LucideFolderTree,
+  LucideHistory,
   LucideLayers,
   LucideMapPin,
   LucideNetwork,
@@ -67,6 +68,7 @@ export interface ConfiguredStoreInfo {
     LucideChevronRight,
     LucideClock,
     LucideFolderTree,
+    LucideHistory,
     LucideLayers,
     LucideMapPin,
     LucideNetwork,
@@ -505,6 +507,17 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
         locations: this.modalData().locations,
         allProducts: this.modalData().allProducts,
       },
+    });
+  }
+
+  async openHistoryModal(): Promise<void> {
+    const p = this.product();
+    if (!p) return;
+    const { ProductHistoryModalComponent } = await import(
+      '../product-history-modal/product-history-modal.component.js'
+    );
+    this.dialog.open(ProductHistoryModalComponent, {
+      data: { product: p },
     });
   }
 

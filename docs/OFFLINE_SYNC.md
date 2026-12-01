@@ -43,6 +43,7 @@ The client initializes an IndexedDB database named `cambusa_offline_v1` with the
 | `shopping_items` | `id` | `householdId`, `shoppingListId`, `storeId` | Cached shopping items |
 | `shopping_lists` | `id` | `householdId` | Cached shopping lists |
 | `meal_plan_entries` | `id` | `householdId`, `date`, `mealSlot`, `productId` | Cached weekly meal planner entries |
+| `stock_history` | `id` | `householdId`, `productId`, `occurredAt` | Cached stock movement history (`purchase`, `consume`, `open`, `move`) |
 | `sync_queue` | `id` | `createdAt`, `entity` | FIFO queue of offline mutations |
 | `meta` | `key` | — | Per-household sync cursors (`lastSyncAt_v2_<householdId>`), UI `lastSyncAt`, and cached catalogs (alphabetically sorted by `name` for units, product groups, locations, and stores; numerically sorted by `sortOrder` for `customFields`), aisles (numerically sorted by user-defined `sortOrder`), and dashboard snapshots |
 

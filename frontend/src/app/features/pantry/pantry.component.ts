@@ -274,6 +274,7 @@ export class PantryComponent implements OnInit {
           amount: 1,
           originalDate: result.originalDate,
           originalLocationId: result.originalLocationId,
+          historyId: result.historyId,
         });
         await this.loadStock();
       },
@@ -283,19 +284,25 @@ export class PantryComponent implements OnInit {
   async consume(item: PantryCardItem | StockItem, amount: number) {
     const targetItem = 'primaryStockItem' in item ? item.primaryStockItem : item;
     if (!targetItem) return;
-    await this.api.consumeStock(targetItem.id, amount);
+    const consumeRes = await this.api.consumeStock(targetItem.id, amount);
     await this.loadStock();
 
     const { productName, quName } = this.resolveItemDisplay(item, targetItem);
     this.undoService.register({
       description: `Consumed ${amount} ${quName || 'units'} of ${productName}`,
       onUndo: async () => {
-        await this.api.addStock({
-          productId: targetItem.productId,
-          amount,
-          locationId: targetItem.locationId,
-          bestBeforeDate: targetItem.bestBeforeDate,
-        });
+        if (consumeRes?.historyId) {
+          await this.api.deleteStockHistoryEntry(consumeRes.historyId);
+        }
+        await this.api.addStock(
+          {
+            productId: targetItem.productId,
+            amount,
+            locationId: targetItem.locationId,
+            bestBeforeDate: targetItem.bestBeforeDate,
+          },
+          { skipHistory: true },
+        );
         await this.loadStock();
       },
     });

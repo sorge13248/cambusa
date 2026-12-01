@@ -33,6 +33,9 @@ import {
   SavedFilter,
   ShoppingList,
   ShoppingListItem,
+  StockHistory,
+  StockHistoryAction,
+  StockHistoryDetails,
   StockItem,
   Store,
   User,
@@ -1169,7 +1172,10 @@ export class ApiService {
       });
   }
 
-  async addStock(data: Partial<StockItem>): Promise<StockItem> {
+  async addStock(
+    data: Partial<StockItem>,
+    options?: { skipHistory?: boolean },
+  ): Promise<StockItem & { historyId?: string }> {
     const id = data.id || `stock-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const hhId = this.activeHouseholdId() || data.householdId || '';
     const item: StockItem = {
@@ -1196,9 +1202,30 @@ export class ApiService {
     };
     await this.storage.putStockItem(item);
     await this.storage.enqueue({ entity: 'stock', action: 'create', payload: item });
+
+    let historyId: string | undefined;
+    if (!options?.skipHistory && item.productId) {
+      const ctx = await this.resolveHistoryContext(hhId, item.productId, null, item.locationId);
+      historyId = await this.recordStockHistory({
+        householdId: hhId,
+        productId: item.productId,
+        stockItemId: item.id,
+        action: 'purchase',
+        details: {
+          amount: item.amount,
+          unitName: item.quName || ctx.unitName,
+          toLocationId: item.locationId,
+          toLocationName: item.locationName || ctx.toLocationName,
+          bestBeforeDate: item.bestBeforeDate,
+          price: item.price,
+          note: item.note,
+        },
+      });
+    }
+
     await this.invalidateDashboardCache(item.householdId);
     this.syncService.sync().catch(() => {});
-    return item;
+    return historyId ? { ...item, historyId } : item;
   }
 
   async adjustDate(id: string, data: { explicitDate?: string; days?: number }): Promise<StockItem> {
@@ -1223,9 +1250,28 @@ export class ApiService {
   async consumeStock(
     id: string,
     amount: number,
-    options?: { isSpoiled?: boolean; locationId?: string },
-  ): Promise<{ consumed: boolean; remaining: number }> {
+    options?: { isSpoiled?: boolean; locationId?: string; skipHistory?: boolean },
+  ): Promise<{ consumed: boolean; remaining: number; historyId?: string }> {
     const existing = await this.storage.getStockItem(id);
+    let historyId: string | undefined;
+    if (existing && !options?.skipHistory) {
+      const ctx = await this.resolveHistoryContext(existing.householdId, existing.productId, existing.locationId, null);
+      historyId = await this.recordStockHistory({
+        householdId: existing.householdId,
+        productId: existing.productId,
+        stockItemId: existing.id,
+        action: 'consume',
+        details: {
+          amount: Math.min(amount, existing.amount),
+          unitName: existing.quName || ctx.unitName,
+          fromLocationId: existing.locationId,
+          fromLocationName: existing.locationName || ctx.fromLocationName,
+          isSpoiled: Boolean(options?.isSpoiled),
+          bestBeforeDate: existing.bestBeforeDate,
+        },
+      });
+    }
+
     if (!existing || amount >= existing.amount) {
       if (existing) {
         await this.storage.deleteStockItem(id);
@@ -1233,7 +1279,7 @@ export class ApiService {
       await this.storage.enqueue({ entity: 'stock', action: 'delete', payload: { id } });
       await this.invalidateDashboardCache(existing?.householdId);
       this.syncService.sync().catch(() => {});
-      return { consumed: true, remaining: 0 };
+      return { consumed: true, remaining: 0, historyId };
     }
     existing.amount -= amount;
     if (options?.isSpoiled) {
@@ -1243,16 +1289,35 @@ export class ApiService {
     await this.storage.enqueue({ entity: 'stock', action: 'update', payload: existing });
     await this.invalidateDashboardCache(existing.householdId);
     this.syncService.sync().catch(() => {});
-    return { consumed: true, remaining: existing.amount };
+    return { consumed: true, remaining: existing.amount, historyId };
   }
 
-  async toggleOpen(id: string): Promise<StockItem> {
+  async toggleOpen(id: string, options?: { skipHistory?: boolean }): Promise<StockItem> {
     const item = await this.storage.getStockItem(id);
     if (item) {
+      const originalLocationId = item.locationId;
       item.isOpen = !item.isOpen;
       item.openedDate = item.isOpen ? new Date().toISOString().slice(0, 10) : null;
       await this.storage.putStockItem(item);
       await this.storage.enqueue({ entity: 'stock', action: 'update', payload: item });
+      if (item.isOpen && !options?.skipHistory) {
+        const ctx = await this.resolveHistoryContext(item.householdId, item.productId, originalLocationId, item.locationId);
+        await this.recordStockHistory({
+          householdId: item.householdId,
+          productId: item.productId,
+          stockItemId: item.id,
+          action: 'open',
+          details: {
+            amount: item.amount,
+            unitName: item.quName || ctx.unitName,
+            fromLocationId: originalLocationId,
+            fromLocationName: ctx.fromLocationName,
+            toLocationId: item.locationId,
+            toLocationName: ctx.toLocationName,
+            bestBeforeDate: item.bestBeforeDate,
+          },
+        });
+      }
       await this.invalidateDashboardCache(item.householdId);
       this.syncService.sync().catch(() => {});
       return item;
@@ -1263,12 +1328,14 @@ export class ApiService {
   async openStock(
     id: string,
     amount = 1,
+    options?: { skipHistory?: boolean },
   ): Promise<{
     openedStockItem: StockItem;
     originalStockItem: StockItem | null;
     split: boolean;
     originalDate: string | null;
     originalLocationId: string | null;
+    historyId?: string;
   }> {
     const item = await this.storage.getStockItem(id);
     if (!item) {
@@ -1328,6 +1395,25 @@ export class ApiService {
       item.bestBeforeDate = openedBestBeforeDate;
       await this.storage.putStockItem(item);
       await this.storage.enqueue({ entity: 'stock', action: 'update', payload: item });
+      let historyId: string | undefined;
+      if (!options?.skipHistory) {
+        const ctx = await this.resolveHistoryContext(item.householdId, item.productId, originalLocationId, item.locationId);
+        historyId = await this.recordStockHistory({
+          householdId: item.householdId,
+          productId: item.productId,
+          stockItemId: item.id,
+          action: 'open',
+          details: {
+            amount: item.amount,
+            unitName: item.quName || ctx.unitName,
+            fromLocationId: originalLocationId,
+            fromLocationName: ctx.fromLocationName,
+            toLocationId: item.locationId,
+            toLocationName: ctx.toLocationName,
+            bestBeforeDate: item.bestBeforeDate,
+          },
+        });
+      }
       await this.invalidateDashboardCache(item.householdId);
       this.syncService.sync().catch(() => {});
       return {
@@ -1336,6 +1422,7 @@ export class ApiService {
         split: false,
         originalDate,
         originalLocationId,
+        historyId,
       };
     }
 
@@ -1355,6 +1442,30 @@ export class ApiService {
     };
     await this.storage.putStockItem(newItem);
     await this.storage.enqueue({ entity: 'stock', action: 'create', payload: newItem });
+    let historyId: string | undefined;
+    if (!options?.skipHistory) {
+      const ctx = await this.resolveHistoryContext(
+        newItem.householdId,
+        newItem.productId,
+        originalLocationId,
+        newItem.locationId,
+      );
+      historyId = await this.recordStockHistory({
+        householdId: newItem.householdId,
+        productId: newItem.productId,
+        stockItemId: newItem.id,
+        action: 'open',
+        details: {
+          amount: effectiveAmount,
+          unitName: newItem.quName || ctx.unitName,
+          fromLocationId: originalLocationId,
+          fromLocationName: ctx.fromLocationName,
+          toLocationId: newItem.locationId,
+          toLocationName: ctx.toLocationName,
+          bestBeforeDate: newItem.bestBeforeDate,
+        },
+      });
+    }
     await this.invalidateDashboardCache(item.householdId);
     this.syncService.sync().catch(() => {});
     return {
@@ -1363,6 +1474,7 @@ export class ApiService {
       split: true,
       originalDate,
       originalLocationId,
+      historyId,
     };
   }
 
@@ -1373,7 +1485,11 @@ export class ApiService {
     amount: number;
     originalDate: string | null;
     originalLocationId: string | null;
+    historyId?: string | null;
   }): Promise<void> {
+    if (data.historyId) {
+      await this.deleteStockHistoryEntry(data.historyId);
+    }
     if (data.split) {
       await this.storage.deleteStockItem(data.openedStockItemId);
       await this.storage.enqueue({ entity: 'stock', action: 'delete', payload: { id: data.openedStockItemId } });
@@ -1406,7 +1522,8 @@ export class ApiService {
     fromLocationId?: string;
     toLocationId: string;
     amount: number;
-  }): Promise<{ transferred: boolean; targetLocationId?: string }> {
+    skipHistory?: boolean;
+  }): Promise<{ transferred: boolean; targetLocationId?: string; historyId?: string }> {
     const hhId = this.activeHouseholdId() || undefined;
     const allStock = await this.storage.getStock(hhId);
     const candidates = allStock.filter(
@@ -1445,6 +1562,9 @@ export class ApiService {
         updatedBestBeforeDate = d.toISOString().slice(0, 10);
       }
 
+      const movedAmount = Math.min(data.amount, target.amount);
+      const originalLocationId = target.locationId;
+      let movedStockItemId = target.id;
       if (target.amount <= data.amount) {
         target.locationId = data.toLocationId;
         target.bestBeforeDate = updatedBestBeforeDate;
@@ -1462,14 +1582,91 @@ export class ApiService {
           locationId: data.toLocationId,
           bestBeforeDate: updatedBestBeforeDate,
         };
+        movedStockItemId = moved.id;
         await this.storage.putStockItem(moved);
         await this.storage.enqueue({ entity: 'stock', action: 'create', payload: moved });
       }
+
+      let historyId: string | undefined;
+      if (!data.skipHistory) {
+        const unit = product?.quStockId
+          ? (catalogs?.units || []).find((u) => u.id === product.quStockId)
+          : undefined;
+        historyId = await this.recordStockHistory({
+          householdId: target.householdId || targetHouseholdId || '',
+          productId: data.productId,
+          stockItemId: movedStockItemId,
+          action: 'move',
+          details: {
+            amount: movedAmount,
+            unitName: target.quName || unit?.name || null,
+            fromLocationId: originalLocationId,
+            fromLocationName: fromLoc?.name ?? null,
+            toLocationId: data.toLocationId,
+            toLocationName: toLoc?.name ?? null,
+            bestBeforeDate: updatedBestBeforeDate,
+          },
+        });
+      }
+
       await this.invalidateDashboardCache(target.householdId);
       this.syncService.sync().catch(() => {});
-      return { transferred: true, targetLocationId: data.toLocationId };
+      return { transferred: true, targetLocationId: data.toLocationId, historyId };
     }
     return { transferred: true };
+  }
+
+  async getProductHistory(productId: string): Promise<StockHistory[]> {
+    const hhId = this.activeHouseholdId() || undefined;
+    return this.storage.getStockHistory(hhId, productId);
+  }
+
+  async deleteStockHistoryEntry(id: string): Promise<void> {
+    await this.storage.deleteStockHistory(id);
+    await this.storage.enqueue({ entity: 'stock_history', action: 'delete', payload: { id } });
+    this.syncService.sync().catch(() => {});
+  }
+
+  private async resolveHistoryContext(
+    householdId: string,
+    productId: string,
+    fromLocationId: string | null,
+    toLocationId: string | null,
+  ): Promise<{ unitName: string | null; fromLocationName: string | null; toLocationName: string | null }> {
+    const [product, catalogs] = await Promise.all([
+      productId ? this.storage.getProduct(productId) : Promise.resolve(null),
+      householdId ? this.storage.getCatalogs(householdId) : Promise.resolve(null),
+    ]);
+    const unitName = product?.quStockId
+      ? (catalogs?.units || []).find((u) => u.id === product.quStockId)?.name ?? null
+      : null;
+    const locations = catalogs?.locations || [];
+    const fromLocationName = fromLocationId ? locations.find((l) => l.id === fromLocationId)?.name ?? null : null;
+    const toLocationName = toLocationId ? locations.find((l) => l.id === toLocationId)?.name ?? null : null;
+    return { unitName, fromLocationName, toLocationName };
+  }
+
+  private async recordStockHistory(params: {
+    householdId: string;
+    productId: string;
+    stockItemId: string | null;
+    action: StockHistoryAction;
+    details: StockHistoryDetails;
+  }): Promise<string> {
+    const id = `history-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const entry: StockHistory = {
+      id,
+      householdId: params.householdId,
+      productId: params.productId,
+      stockItemId: params.stockItemId,
+      userId: this.authService.currentUser()?.id ?? null,
+      action: params.action,
+      details: params.details,
+      occurredAt: new Date().toISOString(),
+    };
+    await this.storage.putStockHistory(entry);
+    await this.storage.enqueue({ entity: 'stock_history', action: 'create', payload: entry });
+    return id;
   }
 
   async updateStockItem(id: string, data: Partial<StockItem>): Promise<StockItem> {

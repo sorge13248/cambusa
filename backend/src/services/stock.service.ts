@@ -1,7 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Location, Product, QuantityUnit, StockItem, SyncTombstone } from '../entities/index.js';
+import { Location, Product, QuantityUnit, StockHistory, StockHistoryAction, StockHistoryDetails, StockItem, SyncTombstone } from '../entities/index.js';
 
 export interface EnrichedStockItemDto {
   id: string;
@@ -52,6 +52,9 @@ export class StockService {
     private readonly unitsRepository: Repository<QuantityUnit>,
     @InjectRepository(SyncTombstone)
     private readonly tombstonesRepository: Repository<SyncTombstone>,
+    @Optional()
+    @InjectRepository(StockHistory)
+    private readonly historyRepository?: Repository<StockHistory>,
   ) {}
 
   async getStock(householdId: string, dueSoonDays = 5): Promise<EnrichedStockItemDto[]> {
@@ -189,7 +192,17 @@ export class StockService {
       note: data.note ?? null,
     });
 
-    return this.stockRepository.save(item);
+    const saved = await this.stockRepository.save(item);
+    await this.recordHistory(householdId, saved.productId, saved.id, 'purchase', {
+      amount: saved.amount,
+      unitName: await this.resolveUnitName(householdId, product.quStockId),
+      toLocationId: saved.locationId,
+      toLocationName: targetLocation?.name ?? null,
+      bestBeforeDate: saved.bestBeforeDate,
+      price: saved.price,
+      note: saved.note,
+    });
+    return saved;
   }
 
   async adjustDate(
@@ -246,6 +259,10 @@ export class StockService {
     const item = await this.stockRepository.findOne({ where: { id, householdId } });
     if (!item) throw new NotFoundException('Stock item not found');
 
+    const product = await this.productsRepository.findOne({ where: { id: item.productId, householdId } });
+    const unitName = product ? await this.resolveUnitName(householdId, product.quStockId) : null;
+    const fromLocationName = await this.resolveLocationName(householdId, item.locationId);
+
     if (amount >= item.amount) {
       await this.stockRepository.delete({ id, householdId });
       await this.tombstonesRepository.save(
@@ -255,6 +272,14 @@ export class StockService {
           entityId: id,
         }),
       );
+      await this.recordHistory(householdId, item.productId, id, 'consume', {
+        amount: item.amount,
+        unitName,
+        fromLocationId: item.locationId,
+        fromLocationName,
+        isSpoiled: Boolean(options?.isSpoiled),
+        bestBeforeDate: item.bestBeforeDate,
+      });
       return { consumed: true, remaining: 0 };
     }
 
@@ -263,6 +288,14 @@ export class StockService {
       item.note = item.note ? `${item.note} (Spoiled)` : 'Spoiled';
     }
     await this.stockRepository.save(item);
+    await this.recordHistory(householdId, item.productId, id, 'consume', {
+      amount,
+      unitName,
+      fromLocationId: item.locationId,
+      fromLocationName,
+      isSpoiled: Boolean(options?.isSpoiled),
+      bestBeforeDate: item.bestBeforeDate,
+    });
     return { consumed: true, remaining: item.amount };
   }
 
@@ -271,6 +304,7 @@ export class StockService {
     if (!item) throw new NotFoundException('Stock item not found');
 
     const product = await this.productsRepository.findOne({ where: { id: item.productId, householdId } });
+    const originalLocationId = item.locationId;
 
     item.isOpen = !item.isOpen;
     if (item.isOpen) {
@@ -290,7 +324,19 @@ export class StockService {
     } else {
       item.openedDate = null;
     }
-    return this.stockRepository.save(item);
+    const saved = await this.stockRepository.save(item);
+    if (saved.isOpen) {
+      await this.recordHistory(householdId, saved.productId, saved.id, 'open', {
+        amount: saved.amount,
+        unitName: product ? await this.resolveUnitName(householdId, product.quStockId) : null,
+        fromLocationId: originalLocationId,
+        fromLocationName: await this.resolveLocationName(householdId, originalLocationId),
+        toLocationId: saved.locationId,
+        toLocationName: await this.resolveLocationName(householdId, saved.locationId),
+        bestBeforeDate: saved.bestBeforeDate,
+      });
+    }
+    return saved;
   }
 
   async openStock(
@@ -333,6 +379,15 @@ export class StockService {
       item.locationId = openedLocationId;
       item.bestBeforeDate = openedBestBeforeDate;
       const saved = await this.stockRepository.save(item);
+      await this.recordHistory(householdId, saved.productId, saved.id, 'open', {
+        amount: saved.amount,
+        unitName: product ? await this.resolveUnitName(householdId, product.quStockId) : null,
+        fromLocationId: originalLocationId,
+        fromLocationName: await this.resolveLocationName(householdId, originalLocationId),
+        toLocationId: saved.locationId,
+        toLocationName: await this.resolveLocationName(householdId, saved.locationId),
+        bestBeforeDate: saved.bestBeforeDate,
+      });
       return {
         openedStockItem: saved,
         originalStockItem: null,
@@ -359,6 +414,15 @@ export class StockService {
       openedDate: todayStr,
     });
     const savedOpened = await this.stockRepository.save(newItem);
+    await this.recordHistory(householdId, savedOpened.productId, savedOpened.id, 'open', {
+      amount: effectiveAmount,
+      unitName: product ? await this.resolveUnitName(householdId, product.quStockId) : null,
+      fromLocationId: originalLocationId,
+      fromLocationName: await this.resolveLocationName(householdId, originalLocationId),
+      toLocationId: savedOpened.locationId,
+      toLocationName: await this.resolveLocationName(householdId, savedOpened.locationId),
+      bestBeforeDate: savedOpened.bestBeforeDate,
+    });
 
     return {
       openedStockItem: savedOpened,
@@ -508,6 +572,16 @@ export class StockService {
       targetItem = await this.stockRepository.save(targetItem);
     }
 
+    await this.recordHistory(householdId, product.id, targetItem.id, 'move', {
+      amount: Math.min(data.amount, sourceItem.amount + (data.amount >= sourceItem.amount ? 0 : data.amount)),
+      unitName: await this.resolveUnitName(householdId, product.quStockId),
+      fromLocationId: fromLocation?.id ?? null,
+      fromLocationName: fromLocation?.name ?? null,
+      toLocationId: toLocation.id,
+      toLocationName: toLocation.name,
+      bestBeforeDate: targetItem.bestBeforeDate,
+    });
+
     return { transferred: true, targetStockItem: targetItem };
   }
 
@@ -595,6 +669,38 @@ export class StockService {
     await this.stockRepository.delete({ id, householdId });
     await this.tombstonesRepository.save(
       this.tombstonesRepository.create({ householdId, entityType: 'stock_item', entityId: id }),
+    );
+  }
+
+  private async resolveUnitName(householdId: string, unitId: string | null): Promise<string | null> {
+    if (!unitId) return null;
+    const unit = await this.unitsRepository.findOne({ where: { id: unitId, householdId } });
+    return unit?.name ?? null;
+  }
+
+  private async resolveLocationName(householdId: string, locationId: string | null): Promise<string | null> {
+    if (!locationId) return null;
+    const loc = await this.locationsRepository.findOne({ where: { id: locationId, householdId } });
+    return loc?.name ?? null;
+  }
+
+  private async recordHistory(
+    householdId: string,
+    productId: string,
+    stockItemId: string | null,
+    action: StockHistoryAction,
+    details: StockHistoryDetails,
+  ): Promise<void> {
+    if (!this.historyRepository) return;
+    await this.historyRepository.save(
+      this.historyRepository.create({
+        householdId,
+        productId,
+        stockItemId,
+        action,
+        details,
+        occurredAt: new Date().toISOString(),
+      }),
     );
   }
 

@@ -198,6 +198,7 @@ export class PlannerSlotModalComponent {
           amount: 1,
           originalDate: result.originalDate,
           originalLocationId: result.originalLocationId,
+          historyId: result.historyId,
         });
         await this.refreshStock();
       },
@@ -208,18 +209,24 @@ export class PlannerSlotModalComponent {
     const targetBatch = item.batches[0];
     if (!targetBatch || item.totalAmount <= 0) return;
 
-    await this.api.consumeStock(targetBatch.id, 1);
+    const consumeRes = await this.api.consumeStock(targetBatch.id, 1);
     await this.refreshStock();
 
     this.undoService.register({
       description: `Consumed 1 ${item.quName || 'unit'} of ${item.productName}`,
       onUndo: async () => {
-        await this.api.addStock({
-          productId: targetBatch.productId,
-          amount: 1,
-          locationId: targetBatch.locationId,
-          bestBeforeDate: targetBatch.bestBeforeDate,
-        });
+        if (consumeRes?.historyId) {
+          await this.api.deleteStockHistoryEntry(consumeRes.historyId);
+        }
+        await this.api.addStock(
+          {
+            productId: targetBatch.productId,
+            amount: 1,
+            locationId: targetBatch.locationId,
+            bestBeforeDate: targetBatch.bestBeforeDate,
+          },
+          { skipHistory: true },
+        );
         await this.refreshStock();
       },
     });

@@ -8,6 +8,7 @@ import {
   LucideAlertCircle,
   LucideAlertTriangle,
   LucideClock,
+  LucideHistory,
   LucideInfo,
   LucidePackage,
   LucidePencil,
@@ -55,6 +56,7 @@ export type ActionType = 'none' | 'consume' | 'purchase' | 'move';
     LucideAlertCircle,
     LucideAlertTriangle,
     LucideClock,
+    LucideHistory,
     LucideInfo,
     LucidePackage,
     LucidePencil,
@@ -255,6 +257,15 @@ export class PantryActionModalComponent implements OnInit, OnDestroy {
     });
   }
 
+  async openHistoryModal(): Promise<void> {
+    const { ProductHistoryModalComponent } = await import(
+      '../../products/product-history-modal/product-history-modal.component.js'
+    );
+    this.dialog.open(ProductHistoryModalComponent, {
+      data: { product: this.data.product },
+    });
+  }
+
   async openEditProduct(): Promise<void> {
     const dialogRef = this.dialog.open(ProductInfoModalComponent, {
       disableClose: true,
@@ -404,6 +415,7 @@ export class PantryActionModalComponent implements OnInit, OnDestroy {
             amount,
             originalDate: result.originalDate,
             originalLocationId: result.originalLocationId,
+            historyId: result.historyId,
           });
         },
       });
@@ -417,7 +429,7 @@ export class PantryActionModalComponent implements OnInit, OnDestroy {
         updatedProduct: this.productModified ? this.data.product : undefined,
       });
     } else {
-      await this.api.consumeStock(targetItem.id, amount, {
+      const consumeRes = await this.api.consumeStock(targetItem.id, amount, {
         isSpoiled: this.consumeIsSpoiled,
         locationId: this.consumeLocationId || undefined,
       });
@@ -425,12 +437,18 @@ export class PantryActionModalComponent implements OnInit, OnDestroy {
       this.undoService.register({
         description: `Consumed ${amount} ${this.stockUnitName()} of ${this.data.product.name}`,
         onUndo: async () => {
-          await this.api.addStock({
-            productId: this.data.product.id,
-            amount,
-            locationId: targetItem.locationId,
-            bestBeforeDate: targetItem.bestBeforeDate,
-          });
+          if (consumeRes?.historyId) {
+            await this.api.deleteStockHistoryEntry(consumeRes.historyId);
+          }
+          await this.api.addStock(
+            {
+              productId: this.data.product.id,
+              amount,
+              locationId: targetItem.locationId,
+              bestBeforeDate: targetItem.bestBeforeDate,
+            },
+            { skipHistory: true },
+          );
         },
       });
 
@@ -477,12 +495,16 @@ export class PantryActionModalComponent implements OnInit, OnDestroy {
     this.undoService.register({
       description: `Moved ${movedAmount} of ${this.data.product.name}`,
       onUndo: async () => {
+        if (res?.historyId) {
+          await this.api.deleteStockHistoryEntry(res.historyId);
+        }
         if (sourceLocId) {
           await this.api.transferStock({
             productId: this.data.product.id,
             fromLocationId: destLocId,
             toLocationId: sourceLocId,
             amount: movedAmount,
+            skipHistory: true,
           });
         }
       },

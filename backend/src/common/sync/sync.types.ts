@@ -8,6 +8,7 @@ import {
   QuantityUnit,
   ShoppingList,
   ShoppingListItem,
+  StockHistory,
   StockItem,
   Store,
 } from '../../entities/index.js';
@@ -19,6 +20,7 @@ export interface SyncPayloadDto {
     products?: Array<Partial<Product>>;
     productRatings?: Array<Partial<ProductRating>>;
     stock?: Array<Partial<StockItem>>;
+    stockHistory?: Array<Partial<StockHistory>>;
     shoppingListItems?: Array<Partial<ShoppingListItem>>;
     shoppingLists?: Array<Partial<ShoppingList>>;
     mealPlanEntries?: Array<Partial<MealPlanEntry>>;
@@ -42,6 +44,7 @@ export interface SyncResponseDto {
     products: Product[];
     productRatings?: ProductRating[];
     stock: StockItem[];
+    stockHistory?: StockHistory[];
     shoppingListItems: ShoppingListItem[];
     shoppingLists?: ShoppingList[];
     mealPlanEntries?: MealPlanEntry[];
