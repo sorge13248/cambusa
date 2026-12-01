@@ -88,7 +88,8 @@ Protected endpoint returning active user context and household memberships:
     "id": "e9324d27-4648-4394-bb9e-315147be15e3",
     "email": "user@example.com",
     "displayName": "John Doe",
-    "pictureUrl": "https://avatar.example.com/photo.webp"
+    "pictureUrl": "https://avatar.example.com/photo.webp",
+    "isAdmin": false
   },
   "households": [
     {

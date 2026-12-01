@@ -4,6 +4,7 @@ export interface AuthUser {
   email: string | null;
   displayName: string;
   pictureUrl: string | null;
+  isAdmin?: boolean;
 }
 
 export interface JwtClaims {

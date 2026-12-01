@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import './load-env.js';
 import 'reflect-metadata';
-import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { createCliDataSource } from './cli/cli-context.js';
 import { RestoreService } from './cli/restore.service.js';
 import { UserAdminService } from './cli/user-admin.service.js';
+import { runCliPromptSequence } from './common/cli/cli-prompt-runner.js';
+import { getPromptsForCommand } from './common/cli/prompts/index.js';
 import { resolveDatabasePath, resolveUploadsDir } from './load-env.js';
 import { BackupService } from './services/backup.service.js';
 import { MaintenanceService } from './services/maintenance.service.js';
@@ -39,27 +40,6 @@ Commands:
 Options:
   -h, --help      Show this help message
 `);
-}
-
-async function confirmPrompt(question: string, defaultYes = false): Promise<boolean> {
-  if (!process.stdin.isTTY) {
-    return defaultYes;
-  }
-  const rl = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  try {
-    const suffix = defaultYes ? '[Y/n]' : '[y/N]';
-    const answer = await rl.question(`${question} ${suffix} `);
-    const normalized = answer.trim().toLowerCase();
-    if (!normalized) {
-      return defaultYes;
-    }
-    return normalized === 'y' || normalized === 'yes';
-  } finally {
-    rl.close();
-  }
 }
 
 async function handleBackup(args: string[]): Promise<void> {
@@ -125,19 +105,24 @@ async function handleRestore(args: string[]): Promise<void> {
   if (!parsed.values.yes) {
     console.log(`Target database: ${dbPath}`);
     console.log(`Target uploads:  ${uploadsDir}`);
-    console.log('Warning: This operation will overwrite the current database and uploads.');
-    const confirmed = await confirmPrompt('Proceed with restore?');
-    if (!confirmed) {
+
+    const restorePrompts = getPromptsForCommand('restore') ?? [];
+    const skipPromptIds = new Set<string>();
+    if (!createSafetyBackup) {
+      skipPromptIds.add('restore_safety_backup');
+    }
+
+    const promptResult = await runCliPromptSequence(restorePrompts, {
+      skipPromptIds,
+      defaultOverrides: { restore_safety_backup: createSafetyBackup },
+    });
+
+    if (promptResult.cancelled) {
       console.log('Restore cancelled.');
       return;
     }
 
-    if (createSafetyBackup) {
-      createSafetyBackup = await confirmPrompt(
-        'Create a full pre-restore backup (.pre-restore.zip) before restoring?',
-        true,
-      );
-    }
+    createSafetyBackup = Boolean(promptResult.answers['restore_safety_backup']);
   }
 
   const restoreService = new RestoreService();

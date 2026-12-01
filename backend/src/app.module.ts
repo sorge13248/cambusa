@@ -3,9 +3,11 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { resolveDatabasePath } from './load-env.js';
+import { AdminGuard } from './common/auth/admin.guard.js';
 import { BearerJwtGuard } from './common/auth/bearer-jwt.guard.js';
 import { HouseholdMemberGuard } from './common/household/household-member.guard.js';
 import { MaintenanceGuard } from './common/maintenance/maintenance.guard.js';
+import { AdminController } from './controllers/admin.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { CatalogsController } from './controllers/catalogs.controller.js';
 import { HealthController } from './controllers/health.controller.js';
@@ -43,6 +45,7 @@ import {
   User,
   UserSettings,
 } from './entities/index.js';
+import { AdminService } from './services/admin.service.js';
 import { CatalogsService } from './services/catalogs.service.js';
 import { HouseholdsService } from './services/households.service.js';
 import { ProductsService } from './services/products.service.js';
@@ -116,8 +119,10 @@ const ENTITIES = [
     NextController,
     MealieController,
     PlannerController,
+    AdminController,
   ],
   providers: [
+    AdminService,
     UsersService,
     HouseholdsService,
     CatalogsService,
@@ -134,6 +139,7 @@ const ENTITIES = [
     MaintenanceService,
     BackupService,
     BackupSchedulerService,
+    AdminGuard,
     BearerJwtGuard,
     HouseholdMemberGuard,
     {

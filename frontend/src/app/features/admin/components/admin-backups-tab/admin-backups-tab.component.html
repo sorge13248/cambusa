@@ -1,0 +1,106 @@
+<section class="retro-panel">
+  <div class="retro-toolbar">
+    <div class="retro-toolbar-info">
+      <span class="retro-label">FILESYSTEM BACKUPS</span>
+      <span class="retro-count">{{ backups().length }} archives</span>
+    </div>
+    <div class="retro-toolbar-actions">
+      <input
+        #zipFileInput
+        type="file"
+        accept=".zip,application/zip"
+        class="hidden-file-input"
+        (change)="onZipFileSelected($event)"
+      />
+      <button
+        type="button"
+        class="retro-btn"
+        [disabled]="isLoading()"
+        (click)="loadBackups()"
+      >
+        <svg lucideRefreshCw [size]="13"></svg>
+        Refresh
+      </button>
+      <button
+        type="button"
+        class="retro-btn retro-btn-primary"
+        [disabled]="isCreatingBackup() || isRestoring() || isRestarting()"
+        (click)="createBackup()"
+      >
+        <svg lucideDatabaseBackup [size]="13"></svg>
+        {{ isCreatingBackup() ? 'Creating Backup...' : 'Create Backup Now' }}
+      </button>
+      <button
+        type="button"
+        class="retro-btn retro-btn-warn"
+        [disabled]="isRestoring() || isCreatingBackup() || isRestarting()"
+        (click)="triggerZipUpload()"
+      >
+        <svg lucideUpload [size]="13"></svg>
+        {{ isRestoring() ? 'Restoring...' : 'Restore from ZIP Upload' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="retro-table-wrap">
+    <table class="retro-table">
+      <thead>
+        <tr>
+          <th>Filename</th>
+          <th>Type</th>
+          <th>Size</th>
+          <th>Modified</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (backups().length === 0 && !isLoading()) {
+          <tr>
+            <td colspan="5" class="retro-empty">No backup archives found in backup directory.</td>
+          </tr>
+        }
+        @for (backup of backups(); track backup.fileName) {
+          <tr>
+            <td class="cell-mono cell-strong">{{ backup.fileName }}</td>
+            <td>
+              <span class="retro-status" [class.status-pre]="backup.isPreRestore" [class.status-std]="!backup.isPreRestore">
+                {{ backup.isPreRestore ? '[PRE-RESTORE]' : '[BACKUP]' }}
+              </span>
+            </td>
+            <td class="cell-mono cell-nowrap">{{ formatBytes(backup.sizeBytes) }}</td>
+            <td class="cell-mono cell-nowrap">{{ formatDate(backup.createdAt) }}</td>
+            <td class="cell-actions">
+              <div class="action-group">
+                <a
+                  class="retro-btn"
+                  [href]="getDownloadUrl(backup.fileName)"
+                  [attr.download]="backup.fileName"
+                >
+                  <svg lucideDownload [size]="12"></svg>
+                  Download
+                </a>
+                <button
+                  type="button"
+                  class="retro-btn retro-btn-warn"
+                  [disabled]="isRestoring() || isRestarting() || pendingBackupName() === backup.fileName"
+                  (click)="restoreFromBackup(backup)"
+                >
+                  Restore
+                </button>
+                <button
+                  type="button"
+                  class="retro-btn retro-btn-danger"
+                  [disabled]="isRestoring() || isRestarting() || pendingBackupName() === backup.fileName"
+                  (click)="deleteBackup(backup)"
+                >
+                  <svg lucideTrash2 [size]="12"></svg>
+                  Delete
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

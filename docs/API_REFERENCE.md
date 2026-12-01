@@ -76,7 +76,8 @@ All errors follow standard RFC 7807 JSON schemas:
       "id": "e9324d27-4648-4394-bb9e-315147be15e3",
       "email": "user@example.com",
       "displayName": "John Doe",
-      "pictureUrl": "https://avatar.example.com/photo.webp"
+      "pictureUrl": "https://avatar.example.com/photo.webp",
+      "isAdmin": false
     },
     "households": [
       {
@@ -656,3 +657,39 @@ All catalog list endpoints for quantity units, product groups, locations, and st
   ]
 }
 ```
+
+---
+
+## 15. System Administration (`/api/admin`)
+
+All endpoints under `/api/admin` require `@UseGuards(BearerJwtGuard, AdminGuard)` (`user.isAdmin === true`; non-admin requests receive `403 Forbidden`). These endpoints are strictly online-only and are never cached or queued by the PWA offline layer.
+
+### `GET /api/admin/users`
+- **Description**: Lists all registered users in the database (`id`, `subject`, `email`, `displayName`, `pictureUrl`, `isAdmin`, `createdAt`, `updatedAt`).
+
+### `PATCH /api/admin/users/:id/admin`
+- **Body**: `{ "isAdmin": boolean }`
+- **Description**: Grants or revokes global `isAdmin` status for the target user. Self-revocation is rejected with `400 Bad Request` via the web API.
+
+### `GET /api/admin/backups`
+- **Description**: Lists `.zip` backup archives in the configured backup directory (`fileName`, `sizeBytes`, `createdAt`, `isPreRestore`), sorted newest first.
+
+### `POST /api/admin/backups`
+- **Description**: Triggers an immediate manual backup (`BackupService.runBackup('manual')`) and returns the generated archive metadata.
+
+### `GET /api/admin/backups/:fileName/download`
+- **Description**: Streams the specified `.zip` backup archive as an attachment (`Content-Type: application/zip`).
+
+### `DELETE /api/admin/backups/:fileName`
+- **Description**: Deletes the specified `.zip` backup archive from the filesystem.
+
+### `GET /api/admin/prompts/:command`
+- **Description**: Returns the modular `CliPromptDefinition[]` array registered for the given CLI/admin command (e.g., `restore`) so the frontend renders the exact same confirmation and choice prompts as the CLI.
+
+### `POST /api/admin/restore/from-backup`
+- **Body**: `{ "fileName": string, "safetyBackup": boolean }`
+- **Description**: Restores the database and uploads from an existing filesystem backup archive and signals the backend to restart cleanly.
+
+### `POST /api/admin/restore/upload`
+- **Content-Type**: `multipart/form-data` (`file`: `.zip` archive up to 512 MB, `safetyBackup`: `'true' | 'false'`)
+- **Description**: Restores the database and uploads from an uploaded `.zip` backup archive and signals the backend to restart cleanly.

@@ -9,6 +9,7 @@ export interface MinimalCachedUser {
   id: string;
   displayName: string;
   pictureUrl?: string | null;
+  isAdmin?: boolean;
 }
 
 const AUTH_STORAGE_KEY = 'cambusa_auth_user';
@@ -24,6 +25,7 @@ export class AuthService {
 
   readonly currentUser = signal<User | null>(null);
   readonly isAuthenticated = computed(() => this.currentUser() !== null);
+  readonly isAdmin = computed(() => this.currentUser()?.isAdmin === true);
   readonly displayName = computed(() => this.currentUser()?.displayName ?? '');
   readonly pictureUrl = computed(() => this.currentUser()?.pictureUrl ?? null);
   readonly initials = computed(() => {
@@ -138,6 +140,7 @@ export class AuthService {
               displayName: parsed.displayName,
               pictureUrl: typeof parsed.pictureUrl === 'string' ? parsed.pictureUrl : null,
               email: null,
+              isAdmin: parsed.isAdmin === true,
             };
           }
         }
@@ -160,6 +163,7 @@ export class AuthService {
             id: user.id,
             displayName: user.displayName,
             pictureUrl: user.pictureUrl ?? null,
+            isAdmin: user.isAdmin === true,
           };
           window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(minimal));
         } else {

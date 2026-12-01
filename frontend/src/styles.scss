@@ -290,6 +290,11 @@ input:focus, select:focus, textarea:focus {
   border: 1px solid rgba(148, 163, 184, 0.3);
 }
 
+/* Ensure CDK overlays (modals, menus, popovers) render above sidebars and navigation drawers */
+.cdk-overlay-container {
+  z-index: 2000;
+}
+
 /* Angular CDK & Dialog Backdrops with Frosted Glass Blur */
 .cdk-overlay-backdrop,
 .modal-backdrop {

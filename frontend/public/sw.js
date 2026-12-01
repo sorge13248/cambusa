@@ -1,5 +1,5 @@
 // Cambusa PWA Service Worker
-const VERSION = '0.6.0';
+const VERSION = '1.0.0';
 const CACHE_NAME = `cambusa-cache-v${VERSION}`;
 
 // Static resources to precache on install

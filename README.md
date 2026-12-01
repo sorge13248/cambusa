@@ -111,6 +111,9 @@ Food waste is costly and frustrating, grocery planning across family members can
   - `npm run cli -- user list` — List all users and their `isAdmin` status.
   - `npm run cli -- user make-admin <id|email|subject>` / `user revoke-admin <id|email|subject>` — Grant or revoke database-level admin status.
   - In Docker, the `cambusa` binary is available globally inside the container (`docker exec <container> cambusa ...`).
+- **Web Admin Console (`/admin`)**:
+  - Accessible exclusively to global administrators (`isAdmin = true`), enforced by both Angular (`adminGuard`) and NestJS (`AdminGuard`).
+  - Online-only direct-API interface (no offline-first/PWA caching) for managing user `isAdmin` flags, listing/creating/downloading/deleting filesystem `.zip` backups, and triggering system restore (from existing backup or `.zip` upload) using the exact same modular CLI prompt definitions rendered as sequential modals.
 
 ## Quick Start
 

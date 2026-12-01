@@ -1,0 +1,42 @@
+<div class="admin-container">
+  <header class="admin-header">
+    <div class="admin-title-block">
+      <h1><svg lucideShield [size]="22"></svg> System Administration</h1>
+      <p class="admin-subtitle">Global user privileges, filesystem backups, and system restore console (online-only)</p>
+    </div>
+  </header>
+
+  @if (toast()) {
+    <div class="admin-toast" [class.error]="toast()!.type === 'error'" [class.success]="toast()!.type === 'success'">
+      @if (toast()!.type === 'error') {
+        <svg lucideAlertTriangle [size]="16"></svg>
+      } @else {
+        <svg lucideCheck [size]="16"></svg>
+      }
+      <span>{{ toast()!.message }}</span>
+    </div>
+  }
+
+  @if (isRestarting()) {
+    <div class="restart-banner" role="status">
+      <strong>System Restarting:</strong> Database restore completed. Waiting for Cambusa backend to come back online...
+    </div>
+  }
+
+  <app-tabview
+    [tabs]="adminTabs"
+    [(activeTabId)]="activeTab"
+  ></app-tabview>
+
+  @if (activeTab() === 'users') {
+    <app-admin-users-tab (notify)="showToast($event)"></app-admin-users-tab>
+  }
+
+  @if (activeTab() === 'backups') {
+    <app-admin-backups-tab
+      [isRestarting]="isRestarting()"
+      (notify)="showToast($event)"
+      (restoreStarted)="onRestoreStarted()"
+    ></app-admin-backups-tab>
+  }
+</div>

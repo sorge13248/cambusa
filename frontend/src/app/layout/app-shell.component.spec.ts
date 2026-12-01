@@ -16,6 +16,7 @@ describe('AppShellComponent', () => {
 
   const mockAuthService = {
     isAuthenticated: signal(true),
+    isAdmin: signal(false),
     currentUser: signal<{ displayName: string; pictureUrl: string | null }>({ displayName: 'Test User', pictureUrl: null }),
     pictureUrl: signal<string | null>(null),
     initials: signal('TU'),

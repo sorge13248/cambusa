@@ -266,6 +266,7 @@ export class AuthController {
         email: user.email,
         displayName: user.displayName,
         pictureUrl: user.pictureUrl,
+        isAdmin: Boolean(user.isAdmin),
       },
       households,
       activeHouseholdId: defaultHh?.id ?? households[0]?.id ?? null,

@@ -89,6 +89,7 @@ export class BearerJwtGuard implements CanActivate {
           email: apiUser.email,
           displayName: apiUser.displayName,
           pictureUrl: apiUser.pictureUrl,
+          isAdmin: Boolean(apiUser.isAdmin),
         };
         return true;
       }
@@ -119,6 +120,7 @@ export class BearerJwtGuard implements CanActivate {
           email: persisted.email,
           displayName: persisted.displayName,
           pictureUrl: persisted.pictureUrl,
+          isAdmin: Boolean(persisted.isAdmin),
         };
         return true;
       }
@@ -174,6 +176,7 @@ export class BearerJwtGuard implements CanActivate {
       email: persisted.email,
       displayName: persisted.displayName,
       pictureUrl: persisted.pictureUrl,
+      isAdmin: Boolean(persisted.isAdmin),
     };
 
     return true;

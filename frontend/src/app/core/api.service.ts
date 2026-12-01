@@ -2,7 +2,12 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable, Injector, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+  AdminBackupFileDto,
+  AdminBackupResultDto,
+  AdminRestoreResultDto,
+  AdminUserDto,
   Aisle,
+  CliPromptDefinition,
   CreatedApiKeyDto,
   HouseholdInvitationDto,
   HouseholdMemberDto,
@@ -2193,5 +2198,77 @@ export class ApiService {
     await this.storage.deleteMealPlanEntry(id);
     await this.storage.enqueue({ entity: 'meal_plan_entry', action: 'delete', payload: { id } });
     this.syncService.sync().catch(() => {});
+  }
+
+  // System Admin (strictly online-only direct API calls; never IndexedDB / PWA sync)
+  getAdminUsers(): Promise<AdminUserDto[]> {
+    return firstValueFrom(
+      this.http.get<AdminUserDto[]>('/api/admin/users', { withCredentials: true }),
+    );
+  }
+
+  setAdminUserStatus(userId: string, isAdmin: boolean): Promise<AdminUserDto> {
+    return firstValueFrom(
+      this.http.patch<AdminUserDto>(
+        `/api/admin/users/${encodeURIComponent(userId)}/admin`,
+        { isAdmin },
+        { withCredentials: true },
+      ),
+    );
+  }
+
+  getAdminBackups(): Promise<AdminBackupFileDto[]> {
+    return firstValueFrom(
+      this.http.get<AdminBackupFileDto[]>('/api/admin/backups', { withCredentials: true }),
+    );
+  }
+
+  createAdminBackup(): Promise<AdminBackupResultDto> {
+    return firstValueFrom(
+      this.http.post<AdminBackupResultDto>('/api/admin/backups', {}, { withCredentials: true }),
+    );
+  }
+
+  getAdminBackupDownloadUrl(fileName: string): string {
+    return `/api/admin/backups/${encodeURIComponent(fileName)}/download`;
+  }
+
+  deleteAdminBackup(fileName: string): Promise<{ deleted: boolean; fileName: string }> {
+    return firstValueFrom(
+      this.http.delete<{ deleted: boolean; fileName: string }>(
+        `/api/admin/backups/${encodeURIComponent(fileName)}`,
+        { withCredentials: true },
+      ),
+    );
+  }
+
+  getAdminPrompts(command: string): Promise<CliPromptDefinition[]> {
+    return firstValueFrom(
+      this.http.get<CliPromptDefinition[]>(
+        `/api/admin/prompts/${encodeURIComponent(command)}`,
+        { withCredentials: true },
+      ),
+    );
+  }
+
+  restoreAdminFromBackup(fileName: string, safetyBackup: boolean): Promise<AdminRestoreResultDto> {
+    return firstValueFrom(
+      this.http.post<AdminRestoreResultDto>(
+        '/api/admin/restore/from-backup',
+        { fileName, safetyBackup },
+        { withCredentials: true },
+      ),
+    );
+  }
+
+  restoreAdminFromUpload(file: File, safetyBackup: boolean): Promise<AdminRestoreResultDto> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('safetyBackup', String(safetyBackup));
+    return firstValueFrom(
+      this.http.post<AdminRestoreResultDto>('/api/admin/restore/upload', formData, {
+        withCredentials: true,
+      }),
+    );
   }
 }

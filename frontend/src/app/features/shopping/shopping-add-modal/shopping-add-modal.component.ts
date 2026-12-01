@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { LucideCamera, LucidePackage, LucideSparkles, LucideX } from '@lucide/angular';
-import { Product, ShoppingListItem, Store } from '../../../core/models.js';
+import { Product, ShoppingList, ShoppingListItem, Store } from '../../../core/models.js';
 import { ApiService } from '../../../core/api.service.js';
 import { compareByName } from '../../../core/sorting.utils.js';
 import { ConfirmModalComponent } from '../../../shared/components/confirm-modal/confirm-modal.component.js';
@@ -15,6 +15,7 @@ import { NumberStepperComponent } from '../../../shared/components/number-steppe
 export interface ShoppingAddModalData {
   products: Product[];
   stores: Store[];
+  shoppingLists?: ShoppingList[];
   shoppingListId?: string;
   defaultStoreId?: string | null;
   itemToEdit?: ShoppingListItem;
@@ -55,9 +56,11 @@ export class ShoppingAddModalComponent implements OnInit, AfterViewInit, OnDestr
   customName = '';
 
   amount = 1;
+  selectedShoppingListId = '';
   selectedStoreId: string | null = null;
   note = '';
 
+  readonly shoppingLists = signal<ShoppingList[]>([]);
   readonly earliestExpDate = signal<string | null>(null);
   readonly isSaving = signal<boolean>(false);
 
@@ -72,6 +75,7 @@ export class ShoppingAddModalComponent implements OnInit, AfterViewInit, OnDestr
     if (this.data.itemToEdit) {
       const item = this.data.itemToEdit;
       this.amount = item.amount;
+      this.selectedShoppingListId = item.shoppingListId || this.data.shoppingListId || '';
       this.selectedStoreId = item.storeId || null;
       this.note = item.note || '';
 
@@ -85,11 +89,18 @@ export class ShoppingAddModalComponent implements OnInit, AfterViewInit, OnDestr
         this.customName = item.customName || item.productName || '';
       }
     } else {
+      this.selectedShoppingListId = this.data.shoppingListId || '';
       this.selectedStoreId = this.data.defaultStoreId || null;
       if (this.data.initialProduct) {
         this.applySelectedProductState(this.data.initialProduct);
         void this.fetchEarliestExpDate(this.data.initialProduct.id);
       }
+    }
+
+    if (this.data.shoppingLists?.length) {
+      this.applyShoppingLists(this.data.shoppingLists);
+    } else if (typeof this.api.getShoppingLists === 'function') {
+      void this.loadShoppingLists();
     }
 
     this.initialSnapshot = this.snapshot();
@@ -120,12 +131,33 @@ export class ShoppingAddModalComponent implements OnInit, AfterViewInit, OnDestr
     this.subs.unsubscribe();
   }
 
+  private applyShoppingLists(lists: ShoppingList[]): void {
+    this.shoppingLists.set(lists);
+    if (!this.selectedShoppingListId && lists.length > 0) {
+      const wasClean = !this.initialSnapshot || !this.isDirty();
+      this.selectedShoppingListId = lists.find((l) => l.isDefault)?.id || lists[0].id;
+      if (wasClean && this.initialSnapshot) {
+        this.initialSnapshot = this.snapshot();
+      }
+    }
+  }
+
+  private async loadShoppingLists(): Promise<void> {
+    try {
+      const lists = await this.api.getShoppingLists();
+      this.applyShoppingLists(lists);
+    } catch {
+      // Ignore background fetch error; save() handles fallback
+    }
+  }
+
   private snapshot(): string {
     return JSON.stringify({
       productId: this.selectedProduct()?.id || null,
       isCustom: this.isCustom(),
       customName: this.customName.trim(),
       amount: this.amount,
+      shoppingListId: this.selectedShoppingListId,
       storeId: this.selectedStoreId,
       note: this.note.trim(),
     });
@@ -235,6 +267,7 @@ export class ShoppingAddModalComponent implements OnInit, AfterViewInit, OnDestr
 
       if (this.data.itemToEdit) {
         await this.api.updateShoppingItem(this.data.itemToEdit.id, {
+          shoppingListId: this.selectedShoppingListId || this.data.itemToEdit.shoppingListId,
           productId: prod ? prod.id : undefined,
           customName: !prod ? this.customName.trim() : undefined,
           amount: this.amount,
@@ -242,7 +275,7 @@ export class ShoppingAddModalComponent implements OnInit, AfterViewInit, OnDestr
           note: this.note.trim() || null,
         });
       } else {
-        let targetShoppingListId = this.data.shoppingListId;
+        let targetShoppingListId = this.selectedShoppingListId || this.data.shoppingListId;
         if (!targetShoppingListId && typeof this.api.getShoppingLists === 'function') {
           try {
             const lists = await this.api.getShoppingLists();

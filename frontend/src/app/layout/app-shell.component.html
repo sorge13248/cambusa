@@ -93,6 +93,12 @@
 
         <!-- User Profile & Logout -->
         <div class="user-profile">
+          @if (auth.isAdmin()) {
+            <a routerLink="/admin" routerLinkActive="active" class="btn btn-secondary btn-sm" title="System Admin">
+              <svg lucideShield [size]="14"></svg>
+              Admin
+            </a>
+          }
           <a routerLink="/profile" routerLinkActive="active" class="user-profile-link" title="User Profile">
             <span class="user-avatar-icon">
               @if (auth.currentUser()?.pictureUrl) {
@@ -173,6 +179,12 @@
           <span class="nav-icon"><svg lucideSettings [size]="18"></svg></span>
           <span class="nav-text">Profile</span>
         </a>
+        @if (auth.isAdmin()) {
+          <a routerLink="/admin" routerLinkActive="active" class="mobile-nav-item" (click)="closeMobileMenu()">
+            <span class="nav-icon"><svg lucideShield [size]="18"></svg></span>
+            <span class="nav-text">System Admin</span>
+          </a>
+        }
       </nav>
 
       <!-- Mobile Household Switcher -->

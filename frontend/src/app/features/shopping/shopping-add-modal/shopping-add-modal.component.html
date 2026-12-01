@@ -128,8 +128,19 @@
       </div>
     }
 
-    <!-- Item Configuration (Quantity, Store, Note) -->
+    <!-- Item Configuration (Shopping List, Quantity, Store, Note) -->
     @if (selectedProduct() || isCustom()) {
+      @if (shoppingLists().length > 0) {
+        <div class="form-group">
+          <label for="shopping-list-select">Shopping List</label>
+          <select id="shopping-list-select" [(ngModel)]="selectedShoppingListId">
+            @for (list of shoppingLists(); track list.id) {
+              <option [value]="list.id">{{ list.name }}{{ list.isDefault ? ' (Default)' : '' }}</option>
+            }
+          </select>
+        </div>
+      }
+
       <div class="form-row">
         <div class="form-group flex-1">
           <label>Quantity</label>
