@@ -195,17 +195,23 @@ export class PantryQuickConsumeModalComponent implements OnInit, OnDestroy {
 
       const action = await firstValueFrom(confirmRef.closed);
       if (action === 'consume') {
-        await this.api.consumeStock(targetBatch.id, 1);
+        const consumeRes = await this.api.consumeStock(targetBatch.id, 1);
 
         this.undoService.register({
           description: `Consumed 1x ${product.name}`,
           undo: async () => {
-            await this.api.addStock({
-              productId: product.id,
-              amount: 1,
-              locationId: targetBatch.locationId,
-              bestBeforeDate: targetBatch.bestBeforeDate,
-            });
+            if (consumeRes?.historyId) {
+              await this.api.deleteStockHistoryEntry(consumeRes.historyId);
+            }
+            await this.api.addStock(
+              {
+                productId: product.id,
+                amount: 1,
+                locationId: targetBatch.locationId,
+                bestBeforeDate: targetBatch.bestBeforeDate,
+              },
+              { skipHistory: true },
+            );
           },
         });
 
@@ -223,6 +229,7 @@ export class PantryQuickConsumeModalComponent implements OnInit, OnDestroy {
               amount: 1,
               originalDate: openRes.originalDate,
               originalLocationId: openRes.originalLocationId,
+              historyId: openRes.historyId,
             });
           },
         });

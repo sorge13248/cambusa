@@ -190,6 +190,9 @@ export class SyncService {
             .filter((q) => q.entity === 'product_rating' && q.action !== 'delete')
             .map((q) => q.payload),
           stock: queue.filter((q) => q.entity === 'stock' && q.action !== 'delete').map((q) => q.payload),
+          stockHistory: queue
+            .filter((q) => q.entity === 'stock_history' && q.action !== 'delete')
+            .map((q) => q.payload),
           shoppingListItems: queue
             .filter((q) => q.entity === 'shopping_item' && q.action !== 'delete')
             .map((q) => q.payload),
@@ -249,6 +252,8 @@ export class SyncService {
             await this.storage.deleteShoppingList(id);
           } else if (type === 'meal_plan_entry') {
             await this.storage.deleteMealPlanEntry(id);
+          } else if (type === 'stock_history') {
+            await this.storage.deleteStockHistory(id);
           } else if (
             type === 'unit' ||
             type === 'quantity_unit' ||
@@ -361,6 +366,10 @@ export class SyncService {
     }
     if (serverChanges.stock && serverChanges.stock.length > 0) {
       await this.storage.saveStock(serverChanges.stock);
+      hasChanges = true;
+    }
+    if (serverChanges.stockHistory && serverChanges.stockHistory.length > 0) {
+      await this.storage.saveStockHistory(serverChanges.stockHistory);
       hasChanges = true;
     }
     if (serverChanges.shoppingListItems && serverChanges.shoppingListItems.length > 0) {

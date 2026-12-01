@@ -13,6 +13,7 @@ import {
   SavedFilter,
   ShoppingList,
   ShoppingListItem,
+  StockHistory,
   StockItem,
   Store,
   Aisle,
@@ -54,6 +55,7 @@ describe('Cambusa Core Business Logic & Invariants', () => {
         Product,
         ProductRating,
         ProductStore,
+        StockHistory,
         StockItem,
         ShoppingList,
         ShoppingListItem,
@@ -81,6 +83,7 @@ describe('Cambusa Core Business Logic & Invariants', () => {
     const productRatingRepo = dataSource.getRepository(ProductRating);
     const productStoreRepo = dataSource.getRepository(ProductStore);
     const stockRepo = dataSource.getRepository(StockItem);
+    const stockHistoryRepo = dataSource.getRepository(StockHistory);
     const shoppingListRepo = dataSource.getRepository(ShoppingList);
     const shoppingItemRepo = dataSource.getRepository(ShoppingListItem);
     const tombstoneRepo = dataSource.getRepository(SyncTombstone);
@@ -99,7 +102,7 @@ describe('Cambusa Core Business Logic & Invariants', () => {
       memberRepo,
       userRepo,
     );
-    stockService = new StockService(stockRepo, productRepo, locationRepo, unitRepo, tombstoneRepo);
+    stockService = new StockService(stockRepo, productRepo, locationRepo, unitRepo, tombstoneRepo, stockHistoryRepo);
     shoppingListService = new ShoppingListService(
       shoppingListRepo,
       shoppingItemRepo,
@@ -122,6 +125,11 @@ describe('Cambusa Core Business Logic & Invariants', () => {
       storeRepo,
       tombstoneRepo,
       productRatingRepo,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      stockHistoryRepo,
     );
   });
 
@@ -894,5 +902,96 @@ describe('Cambusa Core Business Logic & Invariants', () => {
     expect(pastaMissing).toBeDefined();
     expect(pastaMissing?.currentStock).toBe(0);
     expect(pastaMissing?.amountMissing).toBe(2);
+  });
+
+  it('16. Records stock history for purchase, open, move, consume and syncs with household isolation & tombstones', async () => {
+    const userA = await usersService.ensureUser({
+      id: 'u-hist-a',
+      subject: 'sub-hist-a',
+      email: 'hista@example.com',
+      displayName: 'Alice',
+    });
+    const userB = await usersService.ensureUser({
+      id: 'u-hist-b',
+      subject: 'sub-hist-b',
+      email: 'histb@example.com',
+      displayName: 'Bob',
+    });
+    const hhA = await householdsService.getDefaultHousehold(userA.id);
+    const hhB = await householdsService.getDefaultHousehold(userB.id);
+
+    const locPantry = await catalogsService.createLocation(hhA!.id, { name: 'Pantry' });
+    const locFridge = await catalogsService.createLocation(hhA!.id, { name: 'Fridge' });
+    const unitBottle = await catalogsService.createUnit(hhA!.id, { name: 'Bottle' });
+    const prod = await productsService.createProduct(hhA!.id, {
+      name: 'Olive Oil',
+      quStockId: unitBottle.id,
+    });
+
+    const added = await stockService.addStock(hhA!.id, {
+      productId: prod.id,
+      amount: 3,
+      locationId: locPantry.id,
+    });
+    const opened = await stockService.openStock(added.id, hhA!.id, 1);
+    await stockService.transferStock(hhA!.id, {
+      productId: prod.id,
+      stockItemId: opened.openedStockItem.id,
+      toLocationId: locFridge.id,
+      amount: 1,
+    });
+    await stockService.consumeStock(opened.openedStockItem.id, hhA!.id, 1, { isSpoiled: true });
+
+    const historyRepo = dataSource.getRepository(StockHistory);
+    const entries = await historyRepo.find({ where: { householdId: hhA!.id, productId: prod.id } });
+    expect(entries.map((e) => e.action).sort()).toEqual(['consume', 'move', 'open', 'purchase']);
+
+    const moveEntry = entries.find((e) => e.action === 'move');
+    expect(moveEntry?.details.fromLocationName).toBe('Pantry');
+    expect(moveEntry?.details.toLocationName).toBe('Fridge');
+    expect(moveEntry?.details.unitName).toBe('Bottle');
+
+    const consumeEntry = entries.find((e) => e.action === 'consume');
+    expect(consumeEntry?.details.isSpoiled).toBe(true);
+
+    // Sync push from client + pull isolation check
+    const syncResA = await syncService.sync(
+      hhA!.id,
+      {
+        lastSyncAt: null,
+        changes: {
+          stockHistory: [
+            {
+              id: 'client-hist-1',
+              productId: prod.id,
+              action: 'purchase',
+              details: { amount: 2, unitName: 'Bottle', toLocationName: 'Pantry' },
+              occurredAt: new Date().toISOString(),
+            },
+          ],
+        },
+      },
+      userA.id,
+    );
+    expect(syncResA.serverChanges.stockHistory?.some((h) => h.id === 'client-hist-1')).toBe(true);
+
+    // Household B must NOT see Household A's history
+    const syncResB = await syncService.sync(hhB!.id, { lastSyncAt: null }, userB.id);
+    expect(syncResB.serverChanges.stockHistory?.length ?? 0).toBe(0);
+
+    // Deletion writes tombstone
+    const delRes = await syncService.sync(
+      hhA!.id,
+      {
+        lastSyncAt: new Date(Date.now() - 5000).toISOString(),
+        changes: {
+          deletions: [{ entityType: 'stock_history', entityId: 'client-hist-1' }],
+        },
+      },
+      userA.id,
+    );
+    expect(delRes.tombstones.some((t) => t.entityType === 'stock_history' && t.entityId === 'client-hist-1')).toBe(
+      true,
+    );
   });
 });

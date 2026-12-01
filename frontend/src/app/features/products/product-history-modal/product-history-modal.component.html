@@ -1,0 +1,201 @@
+<div class="product-history-shell" role="dialog" aria-modal="true" [attr.aria-label]="data.product.name + ' History'">
+  <!-- Modal Header -->
+  <div class="modal-header">
+    <div class="header-left">
+      <div class="product-thumb">
+        @if (data.product.pictureFileNames && data.product.pictureFileNames.length > 0) {
+          <img [src]="'/api/products/pictures/' + data.product.pictureFileNames[0]" [alt]="data.product.name" />
+        } @else {
+          <span class="no-photo-icon"><svg lucidePackage [size]="20"></svg></span>
+        }
+      </div>
+      <div class="header-title-box">
+        <h3>{{ data.product.name }}</h3>
+        <p class="subtitle">
+          <svg lucideHistory [size]="12"></svg>
+          <span>Stock movement history</span>
+        </p>
+      </div>
+    </div>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm modal-header-btn modal-close-btn"
+      (click)="close()"
+      title="Close dialog"
+      aria-label="Close dialog"
+    >
+      <svg lucideX [size]="14"></svg>
+    </button>
+  </div>
+
+  <!-- Filter Pills -->
+  <div class="filter-bar">
+    <button
+      type="button"
+      class="filter-pill"
+      [class.active]="activeFilter() === 'all'"
+      (click)="setFilter('all')"
+    >
+      All <span class="pill-count">{{ filterCounts().all }}</span>
+    </button>
+    <button
+      type="button"
+      class="filter-pill filter-purchase"
+      [class.active]="activeFilter() === 'purchase'"
+      (click)="setFilter('purchase')"
+    >
+      Purchase <span class="pill-count">{{ filterCounts().purchase }}</span>
+    </button>
+    <button
+      type="button"
+      class="filter-pill filter-consume"
+      [class.active]="activeFilter() === 'consume'"
+      (click)="setFilter('consume')"
+    >
+      Consume <span class="pill-count">{{ filterCounts().consume }}</span>
+    </button>
+    <button
+      type="button"
+      class="filter-pill filter-open"
+      [class.active]="activeFilter() === 'open'"
+      (click)="setFilter('open')"
+    >
+      Open <span class="pill-count">{{ filterCounts().open }}</span>
+    </button>
+    <button
+      type="button"
+      class="filter-pill filter-move"
+      [class.active]="activeFilter() === 'move'"
+      (click)="setFilter('move')"
+    >
+      Move <span class="pill-count">{{ filterCounts().move }}</span>
+    </button>
+  </div>
+
+  <!-- Modal Body: Vertical Timeline -->
+  <div class="modal-body">
+    @if (isLoading()) {
+      <div class="loading-state">Loading movement history...</div>
+    } @else if (filteredEntries().length === 0) {
+      <div class="empty-state">
+        <div class="empty-icon">
+          <svg lucideHistory [size]="32"></svg>
+        </div>
+        <h4>No movements recorded</h4>
+        <p>
+          @if (activeFilter() === 'all') {
+            Purchases, openings, location moves, and consumptions for this product will appear here.
+          } @else {
+            No {{ activeFilter() }} movements found for this product.
+          }
+        </p>
+      </div>
+    } @else {
+      <ol class="history-timeline">
+        @for (entry of filteredEntries(); track entry.id) {
+          <li class="timeline-item" [attr.data-action]="entry.action" [class.is-spoiled]="entry.details?.isSpoiled">
+            <div class="timeline-marker">
+              @switch (entry.action) {
+                @case ('purchase') {
+                  <svg lucideShoppingCart [size]="14"></svg>
+                }
+                @case ('consume') {
+                  @if (entry.details?.isSpoiled) {
+                    <svg lucideAlertTriangle [size]="14"></svg>
+                  } @else {
+                    <svg lucideUtensils [size]="14"></svg>
+                  }
+                }
+                @case ('open') {
+                  <svg lucidePackageOpen [size]="14"></svg>
+                }
+                @case ('move') {
+                  <svg lucideArrowRightLeft [size]="14"></svg>
+                }
+              }
+            </div>
+
+            <div class="timeline-card">
+              <div class="card-top">
+                <div class="action-group">
+                  <span class="action-badge" [attr.data-action]="entry.action" [class.spoiled]="entry.details?.isSpoiled">
+                    {{ getActionLabel(entry) }}
+                  </span>
+                  @if (formatAmount(entry); as amountText) {
+                    <span class="amount-pill" [attr.data-action]="entry.action">{{ amountText }}</span>
+                  }
+                </div>
+                <time class="timestamp" [attr.datetime]="entry.occurredAt" [title]="formatFullTimestamp(entry.occurredAt)">
+                  {{ formatTimestamp(entry.occurredAt) }}
+                </time>
+              </div>
+
+              <div class="card-details">
+                @if (entry.action === 'purchase' && entry.details?.toLocationName) {
+                  <span class="detail-chip">
+                    <svg lucideMapPin [size]="12"></svg>
+                    <span>Added to <strong>{{ entry.details.toLocationName }}</strong></span>
+                  </span>
+                }
+
+                @if (entry.action === 'consume' && entry.details?.fromLocationName) {
+                  <span class="detail-chip">
+                    <svg lucideMapPin [size]="12"></svg>
+                    <span>From <strong>{{ entry.details.fromLocationName }}</strong></span>
+                  </span>
+                }
+
+                @if (entry.action === 'open') {
+                  @if (hasLocationTransferOnOpen(entry)) {
+                    <span class="detail-chip detail-move">
+                      <svg lucideMapPin [size]="12"></svg>
+                      <span>{{ entry.details.fromLocationName || 'Unassigned' }}</span>
+                      <svg lucideArrowRight [size]="12"></svg>
+                      <strong>{{ entry.details.toLocationName }}</strong>
+                    </span>
+                  } @else if (entry.details?.toLocationName || entry.details?.fromLocationName) {
+                    <span class="detail-chip">
+                      <svg lucideMapPin [size]="12"></svg>
+                      <span>In <strong>{{ entry.details.toLocationName || entry.details.fromLocationName }}</strong></span>
+                    </span>
+                  }
+                }
+
+                @if (entry.action === 'move') {
+                  <span class="detail-chip detail-move">
+                    <svg lucideMapPin [size]="12"></svg>
+                    <span>{{ entry.details?.fromLocationName || 'Unassigned' }}</span>
+                    <svg lucideArrowRight [size]="12"></svg>
+                    <strong>{{ entry.details?.toLocationName || 'Unassigned' }}</strong>
+                  </span>
+                }
+
+                @if (entry.details?.bestBeforeDate) {
+                  <span class="detail-chip">
+                    <svg lucideCalendar [size]="12"></svg>
+                    <span>Best before {{ entry.details.bestBeforeDate | localDate }}</span>
+                  </span>
+                }
+
+                @if (entry.details?.price !== null && entry.details?.price !== undefined) {
+                  <span class="detail-chip">
+                    <span>Price: {{ entry.details.price | number: '1.2-2' }}</span>
+                  </span>
+                }
+
+                @if (entry.details?.note) {
+                  <span class="detail-note">{{ entry.details.note }}</span>
+                }
+              </div>
+            </div>
+          </li>
+        }
+      </ol>
+    }
+  </div>
+
+  <!-- Modal Footer -->
+  <div class="modal-footer">
+    <button type="button" class="btn btn-primary" (click)="close()">Close</button>
+  </div>
+</div>

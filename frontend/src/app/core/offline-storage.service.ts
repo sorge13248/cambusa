@@ -11,6 +11,7 @@ import {
   QuantityUnit,
   ShoppingList,
   ShoppingListItem,
+  StockHistory,
   StockItem,
   Store,
 } from './models.js';
@@ -21,6 +22,7 @@ export interface SyncQueueItem {
     | 'product'
     | 'product_rating'
     | 'stock'
+    | 'stock_history'
     | 'shopping_item'
     | 'shopping_list'
     | 'meal_plan_entry'
@@ -32,11 +34,12 @@ export interface SyncQueueItem {
 }
 
 const DB_NAME = 'cambusa_offline_v1';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 const STORE_PRODUCTS = 'products';
 const STORE_PRODUCT_RATINGS = 'product_ratings';
 const STORE_STOCK = 'stock';
+const STORE_STOCK_HISTORY = 'stock_history';
 const STORE_SHOPPING = 'shopping_items';
 const STORE_SHOPPING_LISTS = 'shopping_lists';
 const STORE_MEAL_PLAN = 'meal_plan_entries';
@@ -50,6 +53,7 @@ export class OfflineStorageService {
     products: new Map<string, Product>(),
     productRatings: new Map<string, ProductRatingSyncDto>(),
     stock: new Map<string, StockItem>(),
+    stockHistory: new Map<string, StockHistory>(),
     shopping: new Map<string, ShoppingListItem>(),
     shoppingLists: new Map<string, ShoppingList>(),
     mealPlanEntries: new Map<string, MealPlanEntry>(),
@@ -86,6 +90,9 @@ export class OfflineStorageService {
             }
             if (!db.objectStoreNames.contains(STORE_STOCK)) {
               db.createObjectStore(STORE_STOCK, { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains(STORE_STOCK_HISTORY)) {
+              db.createObjectStore(STORE_STOCK_HISTORY, { keyPath: 'id' });
             }
             if (!db.objectStoreNames.contains(STORE_SHOPPING)) {
               db.createObjectStore(STORE_SHOPPING, { keyPath: 'id' });
@@ -236,6 +243,11 @@ export class OfflineStorageService {
         this.memoryStore.mealPlanEntries.delete(id);
       }
     }
+    for (const [id, entry] of this.memoryStore.stockHistory.entries()) {
+      if (entry.productId === productId) {
+        this.memoryStore.stockHistory.delete(id);
+      }
+    }
 
     await this.deleteProductRatingsByProduct(productId);
 
@@ -243,7 +255,10 @@ export class OfflineStorageService {
     if (!db) return;
 
     return new Promise((resolve) => {
-      const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK, STORE_SHOPPING, STORE_MEAL_PLAN], 'readwrite');
+      const tx = db.transaction(
+        [STORE_PRODUCTS, STORE_STOCK, STORE_STOCK_HISTORY, STORE_SHOPPING, STORE_MEAL_PLAN],
+        'readwrite',
+      );
 
       const productsStore = tx.objectStore(STORE_PRODUCTS);
       const productsReq = productsStore.getAll();
@@ -270,6 +285,7 @@ export class OfflineStorageService {
       };
 
       deleteByProductId(STORE_STOCK);
+      deleteByProductId(STORE_STOCK_HISTORY);
       deleteByProductId(STORE_SHOPPING);
       deleteByProductId(STORE_MEAL_PLAN);
 
@@ -348,6 +364,76 @@ export class OfflineStorageService {
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_STOCK, 'readwrite');
       tx.objectStore(STORE_STOCK).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  // Stock History
+  async getStockHistory(householdId?: string, productId?: string): Promise<StockHistory[]> {
+    const sortDesc = (items: StockHistory[]) =>
+      items.sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
+
+    const db = await this.getDB();
+    if (!db) {
+      let all = Array.from(this.memoryStore.stockHistory.values());
+      if (householdId) all = all.filter((h) => h.householdId === householdId);
+      if (productId) all = all.filter((h) => h.productId === productId);
+      return sortDesc(all);
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_STOCK_HISTORY, 'readonly');
+      const req = tx.objectStore(STORE_STOCK_HISTORY).getAll();
+      req.onsuccess = () => {
+        let all: StockHistory[] = req.result || [];
+        if (householdId) all = all.filter((h) => h.householdId === householdId);
+        if (productId) all = all.filter((h) => h.productId === productId);
+        resolve(sortDesc(all));
+      };
+      req.onerror = () => resolve([]);
+    });
+  }
+
+  async saveStockHistory(entries: StockHistory[]): Promise<void> {
+    for (const h of entries) {
+      this.memoryStore.stockHistory.set(h.id, h);
+    }
+    const db = await this.getDB();
+    if (!db) return;
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_STOCK_HISTORY, 'readwrite');
+      const store = tx.objectStore(STORE_STOCK_HISTORY);
+      for (const h of entries) {
+        store.put(h);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async putStockHistory(entry: StockHistory): Promise<void> {
+    this.memoryStore.stockHistory.set(entry.id, entry);
+    const db = await this.getDB();
+    if (!db) return;
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_STOCK_HISTORY, 'readwrite');
+      tx.objectStore(STORE_STOCK_HISTORY).put(entry);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async deleteStockHistory(id: string): Promise<void> {
+    this.memoryStore.stockHistory.delete(id);
+    const db = await this.getDB();
+    if (!db) return;
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_STOCK_HISTORY, 'readwrite');
+      tx.objectStore(STORE_STOCK_HISTORY).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });
@@ -724,6 +810,7 @@ export class OfflineStorageService {
     this.memoryStore.products.clear();
     this.memoryStore.productRatings.clear();
     this.memoryStore.stock.clear();
+    this.memoryStore.stockHistory.clear();
     this.memoryStore.shopping.clear();
     this.memoryStore.shoppingLists.clear();
     this.memoryStore.mealPlanEntries.clear();
@@ -740,6 +827,7 @@ export class OfflineStorageService {
         STORE_PRODUCTS,
         STORE_PRODUCT_RATINGS,
         STORE_STOCK,
+        STORE_STOCK_HISTORY,
         STORE_SHOPPING,
         STORE_SHOPPING_LISTS,
         STORE_MEAL_PLAN,

@@ -19,6 +19,7 @@ import {
   QuantityUnit,
   ShoppingList,
   ShoppingListItem,
+  StockHistory,
   StockItem,
   Store,
   SyncTombstone,
@@ -61,6 +62,9 @@ export class SyncService {
     private readonly productStoresRepository?: Repository<ProductStore>,
     @Optional()
     private readonly productsService?: ProductsService,
+    @Optional()
+    @InjectRepository(StockHistory)
+    private readonly stockHistoryRepository?: Repository<StockHistory>,
   ) {}
 
   async sync(householdId: string, payload: SyncPayloadDto, currentUserId?: string): Promise<SyncResponseDto> {
@@ -193,6 +197,26 @@ export class SyncService {
       }
     }
 
+    if (changes.stockHistory && this.stockHistoryRepository) {
+      for (const h of changes.stockHistory) {
+        if (!h.id || !h.productId || !h.action || !h.occurredAt) continue;
+        const existing = await this.stockHistoryRepository.findOne({ where: { id: h.id, householdId } });
+        if (existing) {
+          Object.assign(existing, h, { householdId });
+          await this.stockHistoryRepository.save(existing);
+        } else {
+          await this.stockHistoryRepository.save(
+            this.stockHistoryRepository.create({
+              ...h,
+              householdId,
+              userId: h.userId ?? currentUserId ?? null,
+              details: h.details ?? {},
+            }),
+          );
+        }
+      }
+    }
+
     if (changes.shoppingListItems) {
       for (const item of changes.shoppingListItems) {
         if (!item.id || !item.shoppingListId) continue;
@@ -305,6 +329,8 @@ export class SyncService {
           await this.customFieldsRepository.delete({ id, householdId });
         } else if (entityType === 'meal_plan_entry' && this.mealPlanRepository) {
           await this.mealPlanRepository.delete({ id, householdId });
+        } else if (entityType === 'stock_history' && this.stockHistoryRepository) {
+          await this.stockHistoryRepository.delete({ id, householdId });
         }
         await this.tombstonesRepository.save(
           this.tombstonesRepository.create({
@@ -350,6 +376,12 @@ export class SyncService {
       ? await this.productRatingsRepository.find({ where: filter('product_rating') })
       : [];
     const serverStock = await this.stockRepository.find({ where: filter('stock') });
+    const serverStockHistory = this.stockHistoryRepository
+      ? await this.stockHistoryRepository.find({
+          where: filter('stock_history'),
+          order: { occurredAt: 'DESC' },
+        })
+      : [];
     const serverShoppingItems = await this.shoppingItemsRepository.find({ where: filter('shopping_item') });
     const serverShoppingLists = await this.shoppingListsRepository.find({
       where: filter('shopping_list'),
@@ -383,6 +415,7 @@ export class SyncService {
         products: serverProducts,
         productRatings: serverRatings,
         stock: serverStock,
+        stockHistory: serverStockHistory,
         shoppingListItems: serverShoppingItems,
         shoppingLists: serverShoppingLists,
         mealPlanEntries: serverMealPlanEntries,

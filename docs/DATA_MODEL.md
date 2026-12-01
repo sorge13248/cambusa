@@ -38,6 +38,7 @@ erDiagram
     Household ||--o{ Location : "owns"
     Household ||--o{ Store : "owns"
     Household ||--o{ StockItem : "inventories"
+    Household ||--o{ StockHistory : "logs movements"
     Household ||--o{ ShoppingList : "owns"
     Household ||--o{ SavedFilter : "owns"
     Household ||--o{ MealPlanEntry : "plans meals"
@@ -51,6 +52,7 @@ erDiagram
     Store ||--o{ Aisle : "contains"
     Store ||--o{ ShoppingList : "associated store"
     Product ||--o{ StockItem : "instances in pantry"
+    Product ||--o{ StockHistory : "movement history"
     Product ||--o{ ShoppingListItem : "requested"
     ShoppingList ||--o{ ShoppingListItem : "contains"
 ```
@@ -309,6 +311,21 @@ Discrete batches or packages of a product stored in the pantry.
 | `isOpen` | BOOLEAN | DEFAULT FALSE | Whether package has been opened |
 | `openedDate` | VARCHAR | NULLABLE | Date opened (`YYYY-MM-DD`) |
 | `note` | TEXT | NULLABLE | Custom item note |
+| `createdAt` | DATETIME | NOT NULL | Creation timestamp |
+| `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
+
+#### `StockHistory` (`stock_history`)
+Append-only audit log of stock movements (`purchase`, `consume`, `open`, `move`) within a household, synced offline-first across devices.
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | PRIMARY KEY | History entry ID |
+| `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household scope |
+| `productId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `products(id)` ON DELETE CASCADE | Linked product |
+| `stockItemId` | VARCHAR | NULLABLE | Associated stock batch ID (retained even if the batch is later deleted) |
+| `userId` | VARCHAR | NULLABLE | User ID who performed the movement |
+| `action` | VARCHAR(32) | NOT NULL | Movement type: `'purchase'`, `'consume'`, `'open'`, or `'move'` |
+| `details` | JSON (`simple-json`) | DEFAULT `'{}'` | Movement metadata (`amount`, `unitName`, `fromLocationId`, `fromLocationName`, `toLocationId`, `toLocationName`, `isSpoiled`, `bestBeforeDate`, `price`, `note`) |
+| `occurredAt` | VARCHAR | INDEX, NOT NULL | ISO 8601 timestamp when the movement occurred |
 | `createdAt` | DATETIME | NOT NULL | Creation timestamp |
 | `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
 

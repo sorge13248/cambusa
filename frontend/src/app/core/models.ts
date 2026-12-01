@@ -269,6 +269,34 @@ export interface StockItem {
   updatedAt: string;
 }
 
+export type StockHistoryAction = 'purchase' | 'consume' | 'open' | 'move';
+
+export interface StockHistoryDetails {
+  amount?: number;
+  unitName?: string | null;
+  fromLocationId?: string | null;
+  fromLocationName?: string | null;
+  toLocationId?: string | null;
+  toLocationName?: string | null;
+  isSpoiled?: boolean;
+  bestBeforeDate?: string | null;
+  price?: number | null;
+  note?: string | null;
+}
+
+export interface StockHistory {
+  id: string;
+  householdId: string;
+  productId: string;
+  stockItemId: string | null;
+  userId: string | null;
+  action: StockHistoryAction;
+  details: StockHistoryDetails;
+  occurredAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ShoppingList {
   id: string;
   householdId: string;
