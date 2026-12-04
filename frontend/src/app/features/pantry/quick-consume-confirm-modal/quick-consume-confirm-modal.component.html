@@ -1,16 +1,45 @@
-<div class="confirm-modal-shell" role="dialog" aria-modal="true">
-  <!-- Modal Header -->
-  <div class="modal-header">
-    <div class="header-left">
-      <span class="header-icon"><svg lucideUtensils [size]="20"></svg></span>
-      <div class="header-title-box">
-        <h3>Confirm Quick Consume</h3>
-        <p class="subtitle">Auto-consuming in {{ remainingSeconds() }}s</p>
+<div class="confirm-modal-shell" role="dialog" aria-modal="true" aria-labelledby="quick-consume-confirm-title">
+  <!-- Hero Banner Top -->
+  <div class="hero-banner">
+    @if (primaryPictureUrl(); as picUrl) {
+      <img
+        class="hero-image"
+        [src]="picUrl"
+        [alt]="data.product.name"
+        (error)="onImageError()"
+      />
+    } @else {
+      <div class="hero-placeholder" aria-hidden="true">
+        <svg lucideUtensils [size]="52"></svg>
       </div>
+    }
+
+    <div class="hero-scrim" aria-hidden="true"></div>
+
+    <div class="hero-top-bar">
+      <div class="hero-timer-pill" role="status" aria-live="polite">
+        <svg lucideClock [size]="14" class="timer-icon"></svg>
+        <span>Auto-consuming in <strong>{{ remainingSeconds() }}s</strong></span>
+      </div>
+      <button
+        type="button"
+        class="hero-close-btn"
+        (click)="cancel()"
+        title="Cancel"
+        aria-label="Close dialog"
+      >
+        <svg lucideX [size]="16"></svg>
+      </button>
     </div>
-    <button type="button" class="btn btn-secondary btn-sm modal-header-btn modal-close-btn" (click)="cancel()" title="Cancel" aria-label="Close dialog">
-      <svg lucideX [size]="14"></svg>
-    </button>
+
+    <div class="hero-bottom-bar">
+      <h3 id="quick-consume-confirm-title" class="hero-product-title">{{ data.product.name }}</h3>
+      @if (data.stockItem.isOpen) {
+        <span class="opened-badge">
+          <svg lucidePackageOpen [size]="13"></svg> Opened
+        </span>
+      }
+    </div>
   </div>
 
   <!-- Countdown Progress Bar -->
@@ -24,32 +53,40 @@
   <!-- Modal Body -->
   <div class="modal-body">
     <p class="confirm-question">
-      Do you want to confirm consuming <strong>{{ data.product.name }}</strong>?
+      Confirm consuming <strong>{{ data.product.name }}</strong> from this batch?
     </p>
 
-    <div class="batch-preview-card">
-      <div class="batch-preview-row">
-        <span class="preview-label">Location:</span>
-        <span class="preview-value">{{ data.stockItem.locationName || 'Default storage' }}</span>
-      </div>
-      <div class="batch-preview-row">
-        <span class="preview-label">Expiration:</span>
-        <span class="preview-value">
-          {{ data.stockItem.bestBeforeDate ? (data.stockItem.bestBeforeDate | localDate) : 'Never expires' }}
-        </span>
-      </div>
-      @if (data.stockItem.amount) {
-        <div class="batch-preview-row">
-          <span class="preview-label">Quantity:</span>
-          <span class="preview-value">{{ data.stockItem.amount }}x</span>
+    <div class="batch-info-grid">
+      <div class="info-tile">
+        <div class="tile-label">
+          <svg lucideMapPin [size]="14"></svg>
+          <span>Location</span>
         </div>
-      }
+        <div class="tile-value">{{ locationDisplay }}</div>
+      </div>
+
+      <div class="info-tile" [ngClass]="expirationUrgencyClass">
+        <div class="tile-label">
+          <svg lucideCalendar [size]="14"></svg>
+          <span>Expiration</span>
+        </div>
+        <div class="tile-value">
+          {{ data.stockItem.bestBeforeDate ? (data.stockItem.bestBeforeDate | localDate) : 'Never expires' }}
+        </div>
+        @if (expirationRelativeLabel) {
+          <div class="tile-sub">{{ expirationRelativeLabel }}</div>
+        }
+      </div>
     </div>
 
-    <div class="timer-countdown-display">
-      <svg lucideClock [size]="16" class="timer-icon"></svg>
-      <span>Auto-consuming in <strong>{{ remainingSeconds() }}s</strong>...</span>
-    </div>
+    @if (data.stockItem.amount) {
+      <div class="batch-meta-row">
+        <span class="meta-chip">
+          <svg lucidePackage [size]="14"></svg>
+          Batch quantity: <strong>{{ quantityDisplay }}</strong>
+        </span>
+      </div>
+    }
   </div>
 
   <!-- Modal Footer -->

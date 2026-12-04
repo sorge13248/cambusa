@@ -11,6 +11,7 @@ import {
   Renderer2,
   SimpleChanges,
 } from '@angular/core';
+import { normalizeForSearch } from '../../core/text.utils.js';
 
 export interface AutocompleteOption {
   id: string;
@@ -36,6 +37,11 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
   private isOpen = false;
 
   private documentClickListener: (() => void) | null = null;
+  private readonly onDocumentScroll = (event: Event) => {
+    if (this.isOpen && event.target !== this.dropdownEl) {
+      this.updatePosition();
+    }
+  };
 
   constructor(
     private readonly el: ElementRef<HTMLInputElement>,
@@ -53,6 +59,9 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
         this.validateCurrentText();
       }
     });
+
+    // Reposition when any scrollable ancestor (e.g. modal body) scrolls
+    document.addEventListener('scroll', this.onDocumentScroll, true);
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -63,6 +72,8 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
 
   ngOnDestroy() {
     if (this.documentClickListener) this.documentClickListener();
+    document.removeEventListener('scroll', this.onDocumentScroll, true);
+    this.hidePopoverIfSupported();
     if (this.dropdownEl && this.dropdownEl.parentNode) {
       this.dropdownEl.parentNode.removeChild(this.dropdownEl);
     }
@@ -100,15 +111,13 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
   }
 
   private showOptionsForCurrentInput() {
-    const query = this.el.nativeElement.value.trim().toLowerCase();
+    const raw = this.el.nativeElement.value.trim();
     this.activeIndex = -1;
 
-    if (!query) {
+    if (!raw) {
       this.filteredOptions = this.options.slice(0, 30);
     } else {
-      this.filteredOptions = this.options.filter(
-        (o) => o.label.toLowerCase().includes(query) || o.subLabel?.toLowerCase().includes(query),
-      );
+      this.filteredOptions = this.filterOptions(raw);
     }
 
     this.renderDropdown();
@@ -117,10 +126,10 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
   @HostListener('input')
   onInput() {
     if (this.isReadOnlyOrDisabled()) return;
-    const query = this.el.nativeElement.value.trim().toLowerCase();
+    const raw = this.el.nativeElement.value.trim();
     this.activeIndex = -1;
 
-    if (!query) {
+    if (!raw) {
       this.selectedId = null;
       this.selectedIdChange.emit(null);
       this.validityChange.emit(this.allowEmpty);
@@ -129,12 +138,10 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
-    this.filteredOptions = this.options.filter(
-      (o) => o.label.toLowerCase().includes(query) || o.subLabel?.toLowerCase().includes(query),
-    );
+    this.filteredOptions = this.filterOptions(raw);
 
     // Exact match check
-    const exact = this.options.find((o) => o.label.toLowerCase() === query);
+    const exact = this.findExactOption(raw);
     if (exact) {
       this.selectedId = exact.id;
       this.selectedIdChange.emit(exact.id);
@@ -203,7 +210,7 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
-    const matched = this.options.find((o) => o.label.toLowerCase() === text.toLowerCase());
+    const matched = this.findExactOption(text);
     if (matched) {
       this.el.nativeElement.value = matched.label;
       if (this.selectedId !== matched.id) {
@@ -218,6 +225,22 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  private filterOptions(rawQuery: string): AutocompleteOption[] {
+    const query = normalizeForSearch(rawQuery);
+    return this.options.filter(
+      (o) => normalizeForSearch(o.label).includes(query) || normalizeForSearch(o.subLabel).includes(query),
+    );
+  }
+
+  private findExactOption(rawText: string): AutocompleteOption | undefined {
+    const lowerText = rawText.toLowerCase();
+    const normalizedText = normalizeForSearch(rawText);
+    return (
+      this.options.find((o) => o.label.toLowerCase() === lowerText) ??
+      this.options.find((o) => normalizeForSearch(o.label) === normalizedText)
+    );
+  }
+
   @HostListener('window:resize')
   onWindowResize() {
     if (this.isOpen) {
@@ -227,26 +250,43 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
 
   private updatePosition() {
     if (!this.dropdownEl) return;
-    const input = this.el.nativeElement as HTMLInputElement;
-    const top = input.offsetTop + input.offsetHeight + 4;
-    const left = input.offsetLeft;
-    const width = input.offsetWidth;
+    const rect = this.el.nativeElement.getBoundingClientRect();
+    const gap = 4;
+    const viewportPadding = 8;
+    const defaultMaxHeight = 220;
 
-    this.renderer.setStyle(this.dropdownEl, 'top', `${top}px`);
-    this.renderer.setStyle(this.dropdownEl, 'left', `${left}px`);
-    this.renderer.setStyle(this.dropdownEl, 'width', `${width}px`);
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - viewportPadding);
+    const spaceAbove = Math.max(0, rect.top - gap - viewportPadding);
+    const openAbove = spaceBelow < defaultMaxHeight && spaceAbove > spaceBelow;
+
+    const availableHeight = openAbove ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(80, Math.min(defaultMaxHeight, availableHeight));
+
+    this.renderer.setStyle(this.dropdownEl, 'left', `${rect.left}px`);
+    this.renderer.setStyle(this.dropdownEl, 'width', `${rect.width}px`);
+    this.renderer.setStyle(this.dropdownEl, 'max-height', `${maxHeight}px`);
+
+    if (openAbove) {
+      this.renderer.setStyle(this.dropdownEl, 'top', 'auto');
+      this.renderer.setStyle(this.dropdownEl, 'bottom', `${window.innerHeight - rect.top + gap}px`);
+    } else {
+      this.renderer.setStyle(this.dropdownEl, 'bottom', 'auto');
+      this.renderer.setStyle(this.dropdownEl, 'top', `${rect.bottom + gap}px`);
+    }
   }
 
   private createDropdown() {
-    const parent = this.el.nativeElement.parentElement;
-    if (parent) {
-      this.renderer.setStyle(parent, 'position', 'relative');
-    }
-
     this.dropdownEl = this.renderer.createElement('div');
     this.renderer.addClass(this.dropdownEl, 'autocomplete-dropdown-panel');
-    this.renderer.setStyle(this.dropdownEl, 'position', 'absolute');
-    this.renderer.setStyle(this.dropdownEl, 'z-index', '1000');
+    if (typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype) {
+      this.renderer.setAttribute(this.dropdownEl, 'popover', 'manual');
+    }
+    this.renderer.setStyle(this.dropdownEl, 'position', 'fixed');
+    this.renderer.setStyle(this.dropdownEl, 'inset', 'auto');
+    this.renderer.setStyle(this.dropdownEl, 'margin', '0');
+    this.renderer.setStyle(this.dropdownEl, 'padding', '0');
+    this.renderer.setStyle(this.dropdownEl, 'box-sizing', 'border-box');
+    this.renderer.setStyle(this.dropdownEl, 'z-index', '3000');
     this.renderer.setStyle(this.dropdownEl, 'background', 'var(--glass-dropdown-bg, rgba(15, 23, 42, 0.94))');
     this.renderer.setStyle(this.dropdownEl, 'backdrop-filter', 'blur(20px)');
     this.renderer.setStyle(this.dropdownEl, '-webkit-backdrop-filter', 'blur(20px)');
@@ -261,11 +301,7 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
       'var(--glass-dropdown-shadow, 0 20px 45px -10px rgba(0, 0, 0, 0.65))',
     );
 
-    if (parent) {
-      this.renderer.appendChild(parent, this.dropdownEl);
-    } else {
-      this.renderer.appendChild(document.body, this.dropdownEl);
-    }
+    this.renderer.appendChild(document.body, this.dropdownEl);
   }
 
   private renderDropdown() {
@@ -314,7 +350,34 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
     this.updatePosition();
     this.isOpen = true;
     this.renderer.setStyle(this.dropdownEl, 'display', 'block');
+    this.showPopoverIfSupported();
     this.updateActiveHighlight();
+  }
+
+  private showPopoverIfSupported() {
+    const el = this.dropdownEl as (HTMLElement & { showPopover?: () => void }) | null;
+    if (el && typeof el.showPopover === 'function') {
+      try {
+        if (!el.matches(':popover-open')) {
+          el.showPopover();
+        }
+      } catch {
+        // Ignore if popover API is unavailable or element is detached
+      }
+    }
+  }
+
+  private hidePopoverIfSupported() {
+    const el = this.dropdownEl as (HTMLElement & { hidePopover?: () => void }) | null;
+    if (el && typeof el.hidePopover === 'function') {
+      try {
+        if (el.matches(':popover-open')) {
+          el.hidePopover();
+        }
+      } catch {
+        // Ignore if popover API is unavailable or element is detached
+      }
+    }
   }
 
   private updateActiveHighlight() {
@@ -347,6 +410,7 @@ export class AutocompleteDirective implements OnInit, OnChanges, OnDestroy {
     this.isOpen = false;
     this.activeIndex = -1;
     if (this.dropdownEl) {
+      this.hidePopoverIfSupported();
       this.renderer.setStyle(this.dropdownEl, 'display', 'none');
     }
   }

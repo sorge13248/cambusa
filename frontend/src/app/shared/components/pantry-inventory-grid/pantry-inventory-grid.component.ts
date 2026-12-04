@@ -33,6 +33,7 @@ import {
 } from '../../../core/models.js';
 import { QuickDateModifierComponent } from '../quick-date-modifier/quick-date-modifier.component.js';
 import { buildAggregatedStockMap } from '../../../core/stock-utils.js';
+import { normalizeForSearch } from '../../../core/text.utils.js';
 
 export interface PantryCardItem {
   id: string; // productId
@@ -266,7 +267,7 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
 
   applyLocalFilters(): void {
     const allStock = this.stock();
-    const query = this.searchQuery().trim().toLowerCase();
+    const query = normalizeForSearch(this.searchQuery().trim());
     const expDays = this.expiringSoonDays();
 
     this.hasActiveFilters.set(
@@ -450,8 +451,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
     if (query) {
       cardItems = cardItems.filter((item) => {
         const prod = prodMap.get(item.productId);
-        const nameMatch = (item.productName || prod?.name || '').toLowerCase().includes(query);
-        const descMatch = (prod?.description || '').toLowerCase().includes(query);
+        const nameMatch = normalizeForSearch(item.productName || prod?.name).includes(query);
+        const descMatch = normalizeForSearch(prod?.description).includes(query);
         return nameMatch || descMatch;
       });
     }

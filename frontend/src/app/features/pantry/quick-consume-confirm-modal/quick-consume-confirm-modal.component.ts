@@ -1,7 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component, NgZone, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, NgZone, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { LucideCheck, LucideClock, LucidePackageOpen, LucideUtensils, LucideX } from '@lucide/angular';
+import {
+  LucideCalendar,
+  LucideCheck,
+  LucideClock,
+  LucideMapPin,
+  LucidePackage,
+  LucidePackageOpen,
+  LucideUtensils,
+  LucideX,
+} from '@lucide/angular';
 import { Product, StockItem } from '../../../core/models.js';
 import { LocalDatePipe } from '../../../shared/pipes/local-date.pipe.js';
 
@@ -16,7 +25,18 @@ export type QuickConsumeConfirmAction = 'consume' | 'open' | 'cancel';
 @Component({
   selector: 'app-quick-consume-confirm-modal',
   standalone: true,
-  imports: [CommonModule, LucideClock, LucideUtensils, LucidePackageOpen, LucideCheck, LucideX, LocalDatePipe],
+  imports: [
+    CommonModule,
+    LucideCalendar,
+    LucideClock,
+    LucideMapPin,
+    LucidePackage,
+    LucideUtensils,
+    LucidePackageOpen,
+    LucideCheck,
+    LucideX,
+    LocalDatePipe,
+  ],
   templateUrl: './quick-consume-confirm-modal.component.html',
   styleUrl: './quick-consume-confirm-modal.component.scss',
 })
@@ -31,8 +51,55 @@ export class QuickConsumeConfirmModalComponent implements OnInit, OnDestroy {
       : 10;
   readonly remainingSeconds = signal<number>(this.totalSeconds);
   readonly progressPercent = signal<number>(100);
+  readonly imageError = signal<boolean>(false);
+
+  readonly primaryPictureUrl = computed<string | null>(() => {
+    if (this.imageError()) return null;
+    const fileName =
+      this.data?.product?.pictureFileNames?.[0] ||
+      this.data?.stockItem?.productPictureFileNames?.[0] ||
+      this.data?.stockItem?.productPictureFileName ||
+      null;
+    return fileName ? `/api/products/pictures/${fileName}` : null;
+  });
 
   private intervalId: any = null;
+
+  get locationDisplay(): string {
+    return this.data?.stockItem?.locationName || 'Default storage';
+  }
+
+  get expirationUrgencyClass(): string {
+    return `urgency-${this.data?.stockItem?.urgency || 'none'}`;
+  }
+
+  get expirationRelativeLabel(): string | null {
+    if (!this.data?.stockItem?.bestBeforeDate) {
+      return null;
+    }
+    const days = this.data.stockItem.daysUntilExpiration;
+    if (days === null || days === undefined) {
+      return null;
+    }
+    if (days < 0) {
+      const absDays = Math.abs(days);
+      return `Expired ${absDays} ${absDays === 1 ? 'day' : 'days'} ago`;
+    }
+    if (days === 0) {
+      return 'Expires today';
+    }
+    if (days === 1) {
+      return 'Expires tomorrow';
+    }
+    return `In ${days} days`;
+  }
+
+  get quantityDisplay(): string {
+    const amount = this.data?.stockItem?.amount;
+    if (!amount) return '';
+    const unit = this.data?.stockItem?.quName;
+    return unit ? `${amount} ${unit}` : `${amount}x`;
+  }
 
   ngOnInit(): void {
     const startTime = Date.now();
@@ -58,6 +125,10 @@ export class QuickConsumeConfirmModalComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.clearTimer();
+  }
+
+  onImageError(): void {
+    this.imageError.set(true);
   }
 
   confirm(): void {

@@ -288,6 +288,9 @@ describe('ApiService', () => {
   it('invalidates dashboard cache when stock is opened or consumed so getNext does not return stale expiring items', async () => {
     api.activeHouseholdId.set('hh-open');
     const today = new Date().toISOString().slice(0, 10);
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 20);
+    const inTwentyDays = futureDate.toISOString().slice(0, 10);
 
     await storage.saveProducts([
       {
@@ -295,7 +298,7 @@ describe('ApiService', () => {
         householdId: 'hh-open',
         name: 'Fresh Milk',
         pictureFileNames: [],
-        defaultBestBeforeDaysAfterOpen: 10,
+        defaultBestBeforeDaysAfterOpen: 2,
         active: true,
       } as unknown as Product,
     ]);
@@ -305,24 +308,24 @@ describe('ApiService', () => {
         householdId: 'hh-open',
         productId: 'p-milk',
         amount: 1,
-        bestBeforeDate: today,
+        bestBeforeDate: inTwentyDays,
         isOpen: false,
       } as any,
     ]);
     vi.spyOn(syncService, 'sync').mockResolvedValue(true);
 
     const initialNext = await api.getNext();
-    expect(initialNext.expiringSoon.length).toBe(1);
-    expect(initialNext.expiringSoon[0].bestBeforeDate).toBe(today);
+    expect(initialNext.expiringSoon.length).toBe(0);
 
-    // Opening the item updates its expiration date (+10 days), moving it outside the 5-day horizon
+    // Opening the item updates its expiration date (+2 days), moving it inside the 5-day horizon
     await api.openStock('s-milk', 1);
 
     const afterOpenNext = await api.getNext();
-    expect(afterOpenNext.expiringSoon.length).toBe(0);
-    expect(afterOpenNext.summary.expiringSoonCount).toBe(0);
+    expect(afterOpenNext.expiringSoon.length).toBe(1);
+    expect(afterOpenNext.summary.expiringSoonCount).toBe(1);
 
     // Consuming an item also invalidates dashboard cache
+    await storage.deleteStockItem('s-milk');
     await storage.saveStock([
       {
         id: 's-milk-2',
@@ -552,6 +555,83 @@ describe('ApiService', () => {
     const updatedPantryItem = await storage.getStockItem('s-pantry');
     expect(updatedPantryItem?.locationId).toBe('loc-freezer-1');
     expect(updatedPantryItem?.bestBeforeDate).not.toBe('2026-12-01');
+  });
+
+  it('caps bestBeforeDate at current expiration when opening or thawing stock items', async () => {
+    api.activeHouseholdId.set('hh-cap');
+    const addDays = (days: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+    const tomorrow = addDays(1);
+    const inThreeDays = addDays(3);
+    const inFourDays = addDays(4);
+    const inTenDays = addDays(10);
+    const inThirtyDays = addDays(30);
+
+    await storage.saveCatalogs('hh-cap', {
+      units: [],
+      groups: [],
+      stores: [],
+      locations: [
+        { id: 'loc-fridge', householdId: 'hh-cap', name: 'Fridge', description: null, isFreezer: false, active: true },
+        { id: 'loc-freezer', householdId: 'hh-cap', name: 'Freezer', description: null, isFreezer: true, active: true },
+      ],
+    });
+    await storage.saveProducts([
+      {
+        id: 'p-cap',
+        householdId: 'hh-cap',
+        name: 'Sauce',
+        cannotBeFrozen: false,
+        defaultBestBeforeDaysAfterOpen: 4,
+        defaultBestBeforeDaysAfterThawing: 3,
+        pictureFileNames: [],
+        stores: [],
+        active: true,
+      } as unknown as Product,
+    ]);
+    await storage.saveStock([
+      { id: 's-open-short', householdId: 'hh-cap', productId: 'p-cap', amount: 1, locationId: 'loc-fridge', bestBeforeDate: tomorrow, isOpen: false } as any,
+      { id: 's-open-long', householdId: 'hh-cap', productId: 'p-cap', amount: 1, locationId: 'loc-fridge', bestBeforeDate: inTenDays, isOpen: false } as any,
+      { id: 's-toggle-short', householdId: 'hh-cap', productId: 'p-cap', amount: 1, locationId: 'loc-fridge', bestBeforeDate: tomorrow, isOpen: false } as any,
+      { id: 's-thaw-short', householdId: 'hh-cap', productId: 'p-cap', amount: 1, locationId: 'loc-freezer', bestBeforeDate: tomorrow, isOpen: false } as any,
+      { id: 's-thaw-long', householdId: 'hh-cap', productId: 'p-cap', amount: 1, locationId: 'loc-freezer', bestBeforeDate: inThirtyDays, isOpen: false } as any,
+    ]);
+    vi.spyOn(syncService, 'sync').mockResolvedValue(true);
+
+    // openStock: expires tomorrow, +4 days after open -> stays tomorrow
+    const openShort = await api.openStock('s-open-short', 1);
+    expect(openShort.openedStockItem.bestBeforeDate).toBe(tomorrow);
+
+    // openStock: expires in 10 days, +4 days after open -> shortened to +4 days
+    const openLong = await api.openStock('s-open-long', 1);
+    expect(openLong.openedStockItem.bestBeforeDate).toBe(inFourDays);
+
+    // toggleOpen: expires tomorrow, +4 days after open -> stays tomorrow
+    const toggled = await api.toggleOpen('s-toggle-short');
+    expect(toggled.bestBeforeDate).toBe(tomorrow);
+
+    // transferStock (thaw): expires tomorrow, +3 days after thaw -> stays tomorrow
+    await api.transferStock({
+      productId: 'p-cap',
+      stockItemId: 's-thaw-short',
+      fromLocationId: 'loc-freezer',
+      toLocationId: 'loc-fridge',
+      amount: 1,
+    });
+    expect((await storage.getStockItem('s-thaw-short'))?.bestBeforeDate).toBe(tomorrow);
+
+    // transferStock (thaw): expires in 30 days, +3 days after thaw -> shortened to +3 days
+    await api.transferStock({
+      productId: 'p-cap',
+      stockItemId: 's-thaw-long',
+      fromLocationId: 'loc-freezer',
+      toLocationId: 'loc-fridge',
+      amount: 1,
+    });
+    expect((await storage.getStockItem('s-thaw-long'))?.bestBeforeDate).toBe(inThreeDays);
   });
 
   it('cleans up product and cascade-dependent local records on deleteProduct', async () => {

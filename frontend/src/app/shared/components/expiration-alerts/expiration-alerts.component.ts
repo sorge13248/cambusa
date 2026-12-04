@@ -10,6 +10,7 @@ import {
   LucideSparkles,
 } from '@lucide/angular';
 import { NextItemDto } from '../../../core/models.js';
+import { LocalDatePipe } from '../../pipes/local-date.pipe.js';
 
 export interface AlertDragItem {
   kind: 'alert';
@@ -30,6 +31,7 @@ export interface AlertDragItem {
     LucideMapPin,
     LucidePackage,
     LucideSparkles,
+    LocalDatePipe,
   ],
   templateUrl: './expiration-alerts.component.html',
   styleUrl: './expiration-alerts.component.scss',

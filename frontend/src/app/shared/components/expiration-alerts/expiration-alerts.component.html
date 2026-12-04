@@ -61,7 +61,7 @@
                 <span class="item-dot">•</span>
                 <span class="item-loc"><svg lucideMapPin [size]="12"></svg> {{ item.location }}</span>
                 <span class="item-dot">•</span>
-                <span class="item-date">BBD: {{ item.bestBeforeDate }}</span>
+                <span class="item-date">BBD: {{ item.bestBeforeDate | localDate }}</span>
                 @if (item.isOpened) {
                   <span class="badge badge-opened">Opened@if (item.amount >= 2) { ({{ item.amount }})}</span>
                 }
@@ -143,7 +143,7 @@
                 <span class="item-dot">•</span>
                 <span class="item-loc"><svg lucideMapPin [size]="12"></svg> {{ item.location }}</span>
                 <span class="item-dot">•</span>
-                <span class="item-date">BBD: {{ item.bestBeforeDate }}</span>
+                <span class="item-date">BBD: {{ item.bestBeforeDate | localDate }}</span>
                 @if (item.isOpened) {
                   <span class="badge badge-opened">Opened@if (item.amount >= 2) { ({{ item.amount }})}</span>
                 }

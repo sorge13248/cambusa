@@ -23,6 +23,7 @@ import {
   Store,
 } from '../../core/models.js';
 import { compareByName } from '../../core/sorting.utils.js';
+import { normalizeForSearch } from '../../core/text.utils.js';
 import { SyncService } from '../../core/sync.service.js';
 import { UndoService } from '../../core/undo.service.js';
 import { ConfirmModalComponent } from '../../shared/components/confirm-modal/confirm-modal.component.js';
@@ -248,16 +249,16 @@ export class ProductsComponent implements OnInit, OnDestroy {
 
   applyFilter() {
     let list = [...this.products()];
-    const q = this.searchQuery().trim().toLowerCase();
+    const q = normalizeForSearch(this.searchQuery().trim());
 
     // 1. Text Search (name, barcode, description, hierarchyPath)
     if (q) {
       list = list.filter(
         (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.barcodes?.some((bc) => bc.toLowerCase().includes(q)) ||
-          p.hierarchyPath?.toLowerCase().includes(q) ||
-          (p.description || '').toLowerCase().includes(q),
+          normalizeForSearch(p.name).includes(q) ||
+          p.barcodes?.some((bc) => normalizeForSearch(bc).includes(q)) ||
+          normalizeForSearch(p.hierarchyPath).includes(q) ||
+          normalizeForSearch(p.description).includes(q),
       );
     }
 

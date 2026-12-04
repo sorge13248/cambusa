@@ -253,4 +253,21 @@ describe('ProductsComponent', () => {
     fixture.destroy();
     expect(mockApiService.deleteProduct).toHaveBeenCalledWith(product.id);
   });
+
+  it('should match accented product names and descriptions when searching without accents', () => {
+    component.products.set([
+      { id: 'p-pure', name: 'Purè fatto in casa', description: 'Contornò morbido', active: true },
+      { id: 'p-pasta', name: 'Pasta', active: true },
+    ] as any);
+
+    component.searchQuery.set('pure fatto in casa');
+    component.applyFilter();
+    expect(component.filteredProducts().length).toBe(1);
+    expect(component.filteredProducts()[0].id).toBe('p-pure');
+
+    component.searchQuery.set('contorno morbido');
+    component.applyFilter();
+    expect(component.filteredProducts().length).toBe(1);
+    expect(component.filteredProducts()[0].id).toBe('p-pure');
+  });
 });

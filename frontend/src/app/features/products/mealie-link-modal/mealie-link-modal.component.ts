@@ -11,6 +11,7 @@ import {
   LucideX,
 } from '@lucide/angular';
 import { ApiService } from '../../../core/api.service.js';
+import { normalizeForSearch } from '../../../core/text.utils.js';
 
 export interface MealieLinkModalData {
   mode: 'food' | 'recipe';
@@ -70,16 +71,16 @@ export class MealieLinkModalComponent implements OnInit {
   );
 
   readonly filteredItems = computed(() => {
-    const query = this.searchQuery().trim().toLowerCase();
+    const query = normalizeForSearch(this.searchQuery().trim());
     const alreadyLinked = new Set(this.data.alreadyLinkedIds || []);
     let list = this.allItems();
 
     if (query) {
       list = list.filter(
         (item) =>
-          item.name.toLowerCase().includes(query) ||
-          (item.slug && item.slug.toLowerCase().includes(query)) ||
-          (item.subLabel && item.subLabel.toLowerCase().includes(query)),
+          normalizeForSearch(item.name).includes(query) ||
+          normalizeForSearch(item.slug).includes(query) ||
+          normalizeForSearch(item.subLabel).includes(query),
       );
     }
 
