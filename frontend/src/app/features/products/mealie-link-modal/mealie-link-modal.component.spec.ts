@@ -107,4 +107,15 @@ describe('MealieLinkModalComponent', () => {
     await component.loadItems(true);
     expect(mockApiService.getMealieFoods).toHaveBeenCalledWith(true);
   });
+
+  it('matches accented item names when searching without accents', async () => {
+    await fixture.whenStable();
+    component.allItems.set([
+      { id: 'food-pure', name: 'Purè fatto in casa', slug: 'pure-fatto-in-casa' },
+      { id: 'food-2', name: 'Bananas' },
+    ]);
+    component.searchQuery.set('pure fatto in casa');
+    expect(component.filteredItems().length).toBe(1);
+    expect(component.filteredItems()[0].id).toBe('food-pure');
+  });
 });

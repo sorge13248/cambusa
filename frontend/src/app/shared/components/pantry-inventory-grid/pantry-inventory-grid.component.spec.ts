@@ -151,4 +151,27 @@ describe('PantryInventoryGridComponent', () => {
     expect(cards.find((c) => c.productId === 'empty-root')?.isOutOfStock).toBe(true);
     expect(cards.find((c) => c.productId === 'empty-child')?.isOutOfStock).toBe(true);
   });
+
+  it('should match accented product names and descriptions when searching without accents', () => {
+    fixture.componentRef.setInput('mode', 'pantry');
+    fixture.componentRef.setInput('stock', [
+      { id: 's-pure', productId: 'p-pure', productName: 'Purè fatto in casa', amount: 1, bestBeforeDate: '2027-05-01', isOpen: false },
+      { id: 's-caffe', productId: 'p-caffe', productName: 'Espresso', amount: 1, bestBeforeDate: '2027-05-01', isOpen: false },
+    ]);
+    fixture.componentRef.setInput('products', [
+      { id: 'p-pure', name: 'Purè fatto in casa', active: true },
+      { id: 'p-caffe', name: 'Espresso', description: 'Caffè tostato', active: true },
+    ]);
+    fixture.detectChanges();
+
+    component.searchQuery.set('pure fatto in casa');
+    component.applyLocalFilters();
+    expect(component.filteredStock().length).toBe(1);
+    expect(component.filteredStock()[0].productId).toBe('p-pure');
+
+    component.searchQuery.set('caffe tostato');
+    component.applyLocalFilters();
+    expect(component.filteredStock().length).toBe(1);
+    expect(component.filteredStock()[0].productId).toBe('p-caffe');
+  });
 });

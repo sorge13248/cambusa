@@ -1298,6 +1298,15 @@ export class ApiService {
       const originalLocationId = item.locationId;
       item.isOpen = !item.isOpen;
       item.openedDate = item.isOpen ? new Date().toISOString().slice(0, 10) : null;
+      if (item.isOpen) {
+        const product = await this.storage.getProduct(item.productId);
+        if (product?.moveOnOpen && product.openLocationId) {
+          item.locationId = product.openLocationId;
+        }
+        if (product?.defaultBestBeforeDaysAfterOpen && product.defaultBestBeforeDaysAfterOpen > 0) {
+          item.bestBeforeDate = this.capBestBeforeDate(item.bestBeforeDate, product.defaultBestBeforeDaysAfterOpen);
+        }
+      }
       await this.storage.putStockItem(item);
       await this.storage.enqueue({ entity: 'stock', action: 'update', payload: item });
       if (item.isOpen && !options?.skipHistory) {
@@ -1381,9 +1390,7 @@ export class ApiService {
     }
     let openedBestBeforeDate = item.bestBeforeDate;
     if (product?.defaultBestBeforeDaysAfterOpen && product.defaultBestBeforeDaysAfterOpen > 0) {
-      const target = new Date();
-      target.setDate(target.getDate() + product.defaultBestBeforeDaysAfterOpen);
-      openedBestBeforeDate = target.toISOString().slice(0, 10);
+      openedBestBeforeDate = this.capBestBeforeDate(item.bestBeforeDate, product.defaultBestBeforeDaysAfterOpen);
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -1557,9 +1564,10 @@ export class ApiService {
         product?.defaultBestBeforeDaysAfterThawing &&
         product.defaultBestBeforeDaysAfterThawing > 0
       ) {
-        const d = new Date();
-        d.setDate(d.getDate() + product.defaultBestBeforeDaysAfterThawing);
-        updatedBestBeforeDate = d.toISOString().slice(0, 10);
+        updatedBestBeforeDate = this.capBestBeforeDate(
+          target.bestBeforeDate,
+          product.defaultBestBeforeDaysAfterThawing,
+        );
       }
 
       const movedAmount = Math.min(data.amount, target.amount);
@@ -2456,6 +2464,16 @@ export class ApiService {
         { withCredentials: true },
       ),
     );
+  }
+
+  private capBestBeforeDate(currentDate: string | null | undefined, daysToAdd: number): string {
+    const target = new Date();
+    target.setDate(target.getDate() + daysToAdd);
+    const calculated = target.toISOString().slice(0, 10);
+    if (!currentDate) {
+      return calculated;
+    }
+    return calculated < currentDate ? calculated : currentDate;
   }
 
   restoreAdminFromUpload(file: File, safetyBackup: boolean): Promise<AdminRestoreResultDto> {

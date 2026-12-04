@@ -315,11 +315,9 @@ export class StockService {
         item.locationId = product.openLocationId;
       }
 
-      // Adjust best before days after opening if configured
+      // Adjust best before days after opening if configured, never exceeding current expiration
       if (product?.defaultBestBeforeDaysAfterOpen && product.defaultBestBeforeDaysAfterOpen > 0) {
-        const target = new Date();
-        target.setDate(target.getDate() + product.defaultBestBeforeDaysAfterOpen);
-        item.bestBeforeDate = this.formatDate(target);
+        item.bestBeforeDate = this.capBestBeforeDate(item.bestBeforeDate, product.defaultBestBeforeDaysAfterOpen);
       }
     } else {
       item.openedDate = null;
@@ -366,9 +364,7 @@ export class StockService {
 
     let openedBestBeforeDate = item.bestBeforeDate;
     if (product?.defaultBestBeforeDaysAfterOpen && product.defaultBestBeforeDaysAfterOpen > 0) {
-      const target = new Date();
-      target.setDate(target.getDate() + product.defaultBestBeforeDaysAfterOpen);
-      openedBestBeforeDate = this.formatDate(target);
+      openedBestBeforeDate = this.capBestBeforeDate(item.bestBeforeDate, product.defaultBestBeforeDaysAfterOpen);
     }
 
     const todayStr = this.formatDate(new Date());
@@ -540,10 +536,16 @@ export class StockService {
       const target = new Date();
       target.setDate(target.getDate() + product.defaultBestBeforeDaysAfterFreezing);
       updatedBestBeforeDate = this.formatDate(target);
-    } else if (fromLocation?.isFreezer && !toLocation.isFreezer && product.defaultBestBeforeDaysAfterThawing) {
-      const target = new Date();
-      target.setDate(target.getDate() + product.defaultBestBeforeDaysAfterThawing);
-      updatedBestBeforeDate = this.formatDate(target);
+    } else if (
+      fromLocation?.isFreezer &&
+      !toLocation.isFreezer &&
+      product.defaultBestBeforeDaysAfterThawing &&
+      product.defaultBestBeforeDaysAfterThawing > 0
+    ) {
+      updatedBestBeforeDate = this.capBestBeforeDate(
+        sourceItem.bestBeforeDate,
+        product.defaultBestBeforeDaysAfterThawing,
+      );
     }
 
     let targetItem: StockItem;
@@ -702,6 +704,16 @@ export class StockService {
         occurredAt: new Date().toISOString(),
       }),
     );
+  }
+
+  private capBestBeforeDate(currentDate: string | null | undefined, daysToAdd: number): string {
+    const target = new Date();
+    target.setDate(target.getDate() + daysToAdd);
+    const calculated = this.formatDate(target);
+    if (!currentDate) {
+      return calculated;
+    }
+    return calculated < currentDate ? calculated : currentDate;
   }
 
   private formatDate(d: Date): string {

@@ -7,6 +7,7 @@ import { LucideCamera, LucidePackage, LucideSparkles, LucideX } from '@lucide/an
 import { Product, ShoppingList, ShoppingListItem, Store } from '../../../core/models.js';
 import { ApiService } from '../../../core/api.service.js';
 import { compareByName } from '../../../core/sorting.utils.js';
+import { normalizeForSearch } from '../../../core/text.utils.js';
 import { ConfirmModalComponent } from '../../../shared/components/confirm-modal/confirm-modal.component.js';
 import { LocalDatePipe } from '../../../shared/pipes/local-date.pipe.js';
 import { BarcodeScannerComponent } from '../../../shared/components/barcode-scanner/barcode-scanner.component.js';
@@ -168,15 +169,15 @@ export class ShoppingAddModalComponent implements OnInit, AfterViewInit, OnDestr
   }
 
   readonly searchResults = computed(() => {
-    const q = this.searchQuery().trim().toLowerCase();
+    const q = normalizeForSearch(this.searchQuery().trim());
     if (!q) {
       return this.data.products.slice(0, 8);
     }
     return this.data.products
       .filter(
         (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.barcodes?.some((bc) => bc.toLowerCase().includes(q)),
+          normalizeForSearch(p.name).includes(q) ||
+          p.barcodes?.some((bc) => normalizeForSearch(bc).includes(q)),
       )
       .slice(0, 8);
   });

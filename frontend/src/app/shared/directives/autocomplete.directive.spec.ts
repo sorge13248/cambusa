@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { AutocompleteDirective, AutocompleteOption } from './autocomplete.directive.js';
@@ -9,18 +9,18 @@ import { AutocompleteDirective, AutocompleteOption } from './autocomplete.direct
   template: `
     <input
       type="text"
-      [appAutocomplete]="options"
+      [appAutocomplete]="options()"
       [(selectedId)]="selectedId"
       (validityChange)="onValidityChange($event)"
     />
   `,
 })
 class TestHostComponent {
-  options: AutocompleteOption[] = [
+  options = signal<AutocompleteOption[]>([
     { id: '1', label: 'Apple' },
     { id: '2', label: 'Banana' },
     { id: '3', label: 'Orange' },
-  ];
+  ]);
   selectedId: string | null = null;
   isValid = true;
 
@@ -103,5 +103,60 @@ describe('AutocompleteDirective', () => {
     fixture.detectChanges();
 
     expect(panel.style.display).toBe('none');
+  });
+
+  it('should filter and exact-match accented options with unaccented queries', () => {
+    host.options.set([
+      { id: '1', label: 'Purè fatto in casa', subLabel: 'Contornì' },
+      { id: '2', label: 'Banana' },
+    ]);
+    fixture.detectChanges();
+
+    inputEl.value = 'pure fatto';
+    inputEl.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const panel = document.querySelector('.autocomplete-dropdown-panel') as HTMLElement;
+    const options = panel.querySelectorAll('.autocomplete-option-item');
+    expect(options.length).toBe(1);
+    expect(options[0].textContent).toContain('Purè fatto in casa');
+
+    // Exact match without accent
+    inputEl.value = 'pure fatto in casa';
+    inputEl.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(host.selectedId).toBe('1');
+    expect(host.isValid).toBe(true);
+  });
+
+  it('should append dropdown to document.body with fixed positioning and flip above when near bottom', () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 400 });
+
+    inputEl.getBoundingClientRect = () =>
+      ({
+        top: 320,
+        bottom: 360,
+        left: 40,
+        right: 340,
+        width: 300,
+        height: 40,
+        x: 40,
+        y: 320,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    inputEl.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+
+    const panel = document.querySelector('.autocomplete-dropdown-panel') as HTMLElement;
+    expect(panel.parentElement).toBe(document.body);
+    expect(panel.style.position).toBe('fixed');
+    expect(panel.style.left).toBe('40px');
+    expect(panel.style.width).toBe('300px');
+    expect(panel.style.top).toBe('auto');
+    expect(panel.style.bottom).toBe('84px');
+
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight });
   });
 });

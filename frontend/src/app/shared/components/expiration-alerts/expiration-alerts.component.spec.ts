@@ -51,9 +51,11 @@ describe('ExpirationAlertsComponent', () => {
     expect(el.textContent).toContain('Expired Products (1)');
     expect(el.textContent).toContain('Organic Milk');
     expect(el.textContent).toContain('Expired 3d ago');
+    expect(el.textContent).toContain(`BBD: ${new Date(2026, 10, 20).toLocaleDateString()}`);
     expect(el.textContent).toContain('Expiring Soon (1)');
     expect(el.textContent).toContain('Cheddar Cheese');
     expect(el.textContent).toContain('Expires in 2 days');
+    expect(el.textContent).toContain(`BBD: ${new Date(2026, 10, 25).toLocaleDateString()}`);
   });
 
   it('should render empty states when lists are empty', () => {

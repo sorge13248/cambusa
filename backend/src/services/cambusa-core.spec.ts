@@ -994,4 +994,103 @@ describe('Cambusa Core Business Logic & Invariants', () => {
       true,
     );
   });
+
+  it('caps bestBeforeDate at current expiration when opening or thawing a stock item', async () => {
+    const user = await usersService.ensureUser({
+      id: 'u-cap',
+      subject: 'sub-u-cap',
+      email: 'u-cap@example.com',
+      displayName: 'User Cap',
+    });
+    const hh = await householdsService.getDefaultHousehold(user.id);
+    expect(hh).toBeTruthy();
+
+    const formatLocal = (daysFromToday: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + daysFromToday);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    const tomorrow = formatLocal(1);
+    const inFourDays = formatLocal(4);
+    const inThreeDays = formatLocal(3);
+    const inTenDays = formatLocal(10);
+    const inThirtyDays = formatLocal(30);
+
+    const fridgeLoc = await catalogsService.createLocation(hh!.id, { name: 'Fridge', isFreezer: false });
+    const freezerLoc = await catalogsService.createLocation(hh!.id, { name: 'Freezer', isFreezer: true });
+
+    const prod = await productsService.createProduct(hh!.id, {
+      name: 'Yogurt',
+      defaultBestBeforeDaysAfterOpen: 4,
+      defaultBestBeforeDaysAfterThawing: 3,
+      cannotBeFrozen: false,
+    });
+
+    // 1. openStock: expires tomorrow, after-open is 4 days -> must stay tomorrow
+    const shortOpenItem = await stockService.addStock(hh!.id, {
+      productId: prod.id,
+      amount: 1,
+      locationId: fridgeLoc.id,
+      bestBeforeDate: tomorrow,
+    });
+    const openedShort = await stockService.openStock(shortOpenItem.id, hh!.id, 1);
+    expect(openedShort.openedStockItem.bestBeforeDate).toBe(tomorrow);
+
+    // 2. openStock: expires in 10 days, after-open is 4 days -> must shorten to +4 days
+    const longOpenItem = await stockService.addStock(hh!.id, {
+      productId: prod.id,
+      amount: 1,
+      locationId: fridgeLoc.id,
+      bestBeforeDate: inTenDays,
+    });
+    const openedLong = await stockService.openStock(longOpenItem.id, hh!.id, 1);
+    expect(openedLong.openedStockItem.bestBeforeDate).toBe(inFourDays);
+
+    // 3. toggleOpen: expires tomorrow, after-open is 4 days -> must stay tomorrow
+    const toggleItem = await stockService.addStock(hh!.id, {
+      productId: prod.id,
+      amount: 1,
+      locationId: fridgeLoc.id,
+      bestBeforeDate: tomorrow,
+    });
+    const toggled = await stockService.toggleOpen(toggleItem.id, hh!.id);
+    expect(toggled.isOpen).toBe(true);
+    expect(toggled.bestBeforeDate).toBe(tomorrow);
+
+    // 4. transferStock (thaw): in freezer expiring tomorrow, after-thaw is 3 days -> must stay tomorrow
+    const shortThawItem = await stockService.addStock(hh!.id, {
+      productId: prod.id,
+      amount: 1,
+      locationId: freezerLoc.id,
+      bestBeforeDate: tomorrow,
+    });
+    await stockService.transferStock(hh!.id, {
+      productId: prod.id,
+      stockItemId: shortThawItem.id,
+      toLocationId: fridgeLoc.id,
+      amount: 1,
+    });
+    const thawedShort = await dataSource.getRepository(StockItem).findOne({ where: { id: shortThawItem.id } });
+    expect(thawedShort?.bestBeforeDate).toBe(tomorrow);
+
+    // 5. transferStock (thaw): in freezer expiring in 30 days, after-thaw is 3 days -> must shorten to +3 days
+    const longThawItem = await stockService.addStock(hh!.id, {
+      productId: prod.id,
+      amount: 1,
+      locationId: freezerLoc.id,
+      bestBeforeDate: inThirtyDays,
+    });
+    await stockService.transferStock(hh!.id, {
+      productId: prod.id,
+      stockItemId: longThawItem.id,
+      toLocationId: fridgeLoc.id,
+      amount: 1,
+    });
+    const thawedLong = await dataSource.getRepository(StockItem).findOne({ where: { id: longThawItem.id } });
+    expect(thawedLong?.bestBeforeDate).toBe(inThreeDays);
+  });
 });

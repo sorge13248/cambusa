@@ -165,4 +165,11 @@ describe('ShoppingAddModalComponent', () => {
       }),
     );
   });
+
+  it('should match accented product names when searching without accents', () => {
+    component.data.products.push({ id: 'p-pure', name: 'Purè fatto in casa', barcodes: [] } as any);
+    component.searchQuery.set('pure fatto in casa');
+    expect(component.searchResults().length).toBe(1);
+    expect(component.searchResults()[0].id).toBe('p-pure');
+  });
 });
