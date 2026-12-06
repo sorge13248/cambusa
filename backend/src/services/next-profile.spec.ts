@@ -230,6 +230,43 @@ describe('ProfileService & NextService', () => {
       expect(nextData.expiringSoon[0].productPictureFileName).toBeNull();
       expect(nextData.expiringSoon[0].daysRemaining).toBe(2);
     });
+
+    it('excludes stock items with hideFromAlerts=true from expired and expiringSoon lists', async () => {
+      const productRepo = dataSource.getRepository(Product);
+      const stockRepo = dataSource.getRepository(StockItem);
+
+      const hiddenProd = await productRepo.save({
+        householdId: testHousehold.id,
+        name: 'Hidden Freezer Stock',
+      });
+
+      const pastDate = new Date();
+      pastDate.setDate(pastDate.getDate() - 2);
+      const soonDate = new Date();
+      soonDate.setDate(soonDate.getDate() + 1);
+
+      await stockRepo.save({
+        householdId: testHousehold.id,
+        productId: hiddenProd.id,
+        amount: 3,
+        bestBeforeDate: pastDate.toISOString().slice(0, 10),
+        hideFromAlerts: true,
+      });
+
+      await stockRepo.save({
+        householdId: testHousehold.id,
+        productId: hiddenProd.id,
+        amount: 2,
+        bestBeforeDate: soonDate.toISOString().slice(0, 10),
+        hideFromAlerts: true,
+      });
+
+      const nextData = await nextService.getNextData(testUser, testHousehold.id, 5);
+      expect(nextData.expired.some((i: any) => i.productId === hiddenProd.id)).toBe(false);
+      expect(nextData.expiringSoon.some((i: any) => i.productId === hiddenProd.id)).toBe(false);
+      expect(nextData.summary.totalUniqueProductsInStock).toBeGreaterThanOrEqual(1);
+      expect(nextData.summary.totalStockItems).toBeGreaterThanOrEqual(5);
+    });
   });
 
   describe('Meal Plan Slot Email Settings', () => {

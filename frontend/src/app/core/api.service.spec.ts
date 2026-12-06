@@ -209,6 +209,29 @@ describe('ApiService', () => {
     expect(nextData.expiringSoon[0].productPictureFileName).toBeNull();
   });
 
+  it('excludes stock items with hideFromAlerts=true from computeNextDataLocally alerts while preserving stock totals', () => {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+
+    const products = [
+      { id: 'p-1', householdId: 'hh-1', name: 'Visible Milk', active: true } as unknown as Product,
+      { id: 'p-2', householdId: 'hh-1', name: 'Hidden Cheese', active: true } as unknown as Product,
+    ];
+    const stock = [
+      { id: 's-1', householdId: 'hh-1', productId: 'p-1', amount: 1, bestBeforeDate: yesterday, isOpen: false, hideFromAlerts: false } as any,
+      { id: 's-2', householdId: 'hh-1', productId: 'p-2', amount: 3, bestBeforeDate: yesterday, isOpen: false, hideFromAlerts: true } as any,
+      { id: 's-3', householdId: 'hh-1', productId: 'p-2', amount: 2, bestBeforeDate: tomorrow, isOpen: false, hideFromAlerts: true } as any,
+    ];
+
+    const computed = api.computeNextDataLocally(stock, products, 5);
+    expect(computed.expired.map((i) => i.id)).toEqual(['s-1']);
+    expect(computed.expiringSoon).toEqual([]);
+    expect(computed.summary.expiredCount).toBe(1);
+    expect(computed.summary.expiringSoonCount).toBe(0);
+    expect(computed.summary.totalUniqueProductsInStock).toBe(2);
+    expect(computed.summary.totalStockItems).toBe(6);
+  });
+
   it('returns aisles sorted numerically by user-defined sortOrder', async () => {
     api.activeHouseholdId.set('hh-aisles');
 

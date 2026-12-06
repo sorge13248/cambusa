@@ -262,7 +262,9 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
               cid,
             });
           } catch (sharpErr) {
-            this.logger.warn(`Could not transcode image for product ${prod.id}, attaching raw file: ${sharpErr}`);
+            this.logger.warn(
+              `Could not transcode image for product ${prod.id}, attaching raw file: ${sharpErr instanceof Error ? sharpErr.message : String(sharpErr)}`,
+            );
             productPicturesMap.set(prod.id, cid);
             attachments.push({
               filename: firstPic,
@@ -494,7 +496,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
 
       // 2. Meal Planner Slot Emails
       const slotSettings = normalizeMealPlanEmailSettings(settings.mealPlanEmailSettings);
-      const lastSent = { ...(settings.mealPlanEmailLastSent || {}) };
+      const lastSent = { ...settings.mealPlanEmailLastSent };
       let slotLastSentUpdated = false;
 
       for (const slot of Object.keys(MEAL_SLOT_LABELS) as MealSlot[]) {

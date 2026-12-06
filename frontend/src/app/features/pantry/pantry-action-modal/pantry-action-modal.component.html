@@ -250,6 +250,9 @@
                   @if (item.isOpen) {
                     <span class="open-badge">Opened@if (item.amount >= 2) { ({{ item.amount }})}</span>
                   }
+                  @if (item.hideFromAlerts) {
+                    <span class="hidden-alerts-badge" title="Hidden from dashboard, meal planner alerts, and morning digest">Hidden</span>
+                  }
                 </div>
                 <div class="batch-right-actions">
                   <!-- Reusable Quick Date Modifier inside modal -->

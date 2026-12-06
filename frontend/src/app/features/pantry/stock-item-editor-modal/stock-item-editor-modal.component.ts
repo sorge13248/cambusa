@@ -44,6 +44,7 @@ export class StockItemEditorModalComponent {
   note: string = this.data.stockItem.note || '';
   isOpen: boolean = !!this.data.stockItem.isOpen;
   openedDate: string | null = this.data.stockItem.openedDate || null;
+  hideFromAlerts: boolean = !!this.data.stockItem.hideFromAlerts;
 
   readonly isSaving = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
@@ -108,6 +109,7 @@ export class StockItemEditorModalComponent {
       note: this.note.trim() || null,
       isOpen: this.isOpen,
       openedDate: this.isOpen ? this.openedDate : null,
+      hideFromAlerts: this.hideFromAlerts,
     };
 
     try {
@@ -126,6 +128,7 @@ export class StockItemEditorModalComponent {
             note: oldItem.note,
             isOpen: oldItem.isOpen,
             openedDate: oldItem.openedDate,
+            hideFromAlerts: !!oldItem.hideFromAlerts,
           });
         },
       );

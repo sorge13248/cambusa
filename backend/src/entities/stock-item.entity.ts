@@ -48,6 +48,9 @@ export class StockItem {
   @Column({ type: 'boolean', default: false })
   isOpen!: boolean;
 
+  @Column({ type: 'boolean', default: false })
+  hideFromAlerts!: boolean;
+
   @Column({ type: 'varchar', nullable: true })
   openedDate!: string | null;
 

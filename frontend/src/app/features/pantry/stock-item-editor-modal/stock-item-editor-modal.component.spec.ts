@@ -118,6 +118,7 @@ describe('StockItemEditorModalComponent', () => {
       note: 'Updated notes',
       isOpen: false,
       openedDate: null,
+      hideFromAlerts: false,
     });
 
     expect(mockUndoService.register).toHaveBeenCalled();
@@ -128,6 +129,20 @@ describe('StockItemEditorModalComponent', () => {
           id: 's1',
           amount: 3,
         }),
+      }),
+    );
+  });
+
+  it('should persist hideFromAlerts when toggled', async () => {
+    component.locationId.set('loc1');
+    component.hideFromAlerts = true;
+
+    await component.save();
+
+    expect(mockApiService.updateStockItem).toHaveBeenCalledWith(
+      's1',
+      expect.objectContaining({
+        hideFromAlerts: true,
       }),
     );
   });

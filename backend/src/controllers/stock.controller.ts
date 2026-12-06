@@ -120,6 +120,7 @@ export class StockController {
       note?: string | null;
       isOpen?: boolean;
       openedDate?: string | null;
+      hideFromAlerts?: boolean;
     },
   ) {
     return this.stockService.updateStock(id, householdId, body);

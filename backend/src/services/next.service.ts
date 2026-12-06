@@ -79,7 +79,7 @@ export class NextService {
         totalStockItems += item.amount;
       }
 
-      if (!item.bestBeforeDate) continue;
+      if (!item.bestBeforeDate || item.hideFromAlerts) continue;
 
       const prod = productMap.get(item.productId);
       const unit = prod?.quStockId ? unitMap.get(prod.quStockId) : null;

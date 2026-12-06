@@ -418,6 +418,16 @@
   border-radius: 4px;
 }
 
+.hidden-alerts-badge {
+  font-size: 0.68rem;
+  background-color: rgba(148, 163, 184, 0.2);
+  color: var(--text-secondary);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
 .batch-right-actions {
   display: flex;
   align-items: center;

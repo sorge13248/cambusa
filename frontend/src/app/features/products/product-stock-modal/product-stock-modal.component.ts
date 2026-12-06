@@ -123,7 +123,7 @@ export class ProductStockModalComponent implements OnInit {
 
   openEditStockItem(item: StockItem) {
     const editRef = this.dialog.open(StockItemEditorModalComponent, {
-      disableClose: true,
+      disableClose: false,
       data: {
         stockItem: item,
         locations: this.data.locations || [],

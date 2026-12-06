@@ -120,22 +120,9 @@ export class ProductsService {
       productMap.set(p.id, p);
     }
 
-    return products.map((p) => {
-      const ancestors = this.resolveAncestors(p.id, productMap);
-      const hierarchyPath = [...ancestors.map((a) => a.name), p.name].join(' > ');
-      const directStockAmount = stockByProduct.get(p.id) ?? 0;
-      const aggregatedStockAmount = this.calculateAggregatedStock(p.id, productMap, stockByProduct);
-      const stores = storesByProduct.get(p.id) ?? [];
-
-      return {
-        ...p,
-        ancestors,
-        hierarchyPath,
-        directStockAmount,
-        aggregatedStockAmount,
-        stores,
-      };
-    });
+    return products.map((p) =>
+      this.toProductDetailDto(p, productMap, stockByProduct, storesByProduct.get(p.id) ?? []),
+    );
   }
 
   async getProductById(id: string, householdId: string): Promise<ProductDetailDto> {
@@ -173,19 +160,27 @@ export class ProductsService {
       return (a.aisle ?? '').localeCompare(b.aisle ?? '', undefined, { sensitivity: 'base' });
     });
 
+    return this.toProductDetailDto(product, productMap, stockByProduct, stores);
+  }
+
+  private toProductDetailDto(
+    product: Product,
+    productMap: Map<string, Product>,
+    stockByProduct: Map<string, number>,
+    stores: ProductStore[],
+  ): ProductDetailDto {
     const ancestors = this.resolveAncestors(product.id, productMap);
     const hierarchyPath = [...ancestors.map((a) => a.name), product.name].join(' > ');
     const directStockAmount = stockByProduct.get(product.id) ?? 0;
     const aggregatedStockAmount = this.calculateAggregatedStock(product.id, productMap, stockByProduct);
 
-    return {
-      ...product,
+    return Object.assign(new Product(), product, {
       ancestors,
       hierarchyPath,
       directStockAmount,
       aggregatedStockAmount,
       stores,
-    };
+    });
   }
 
   async createProduct(householdId: string, data: Partial<Product>): Promise<Product> {
