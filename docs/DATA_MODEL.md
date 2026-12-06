@@ -310,6 +310,7 @@ Discrete batches or packages of a product stored in the pantry.
 | `locationId` | VARCHAR | NULLABLE, FK &rarr; `locations(id)` ON DELETE SET NULL | Storage location (e.g. "Fridge", "Cellar") |
 | `isOpen` | BOOLEAN | DEFAULT FALSE | Whether package has been opened |
 | `openedDate` | VARCHAR | NULLABLE | Date opened (`YYYY-MM-DD`) |
+| `hideFromAlerts` | BOOLEAN | DEFAULT FALSE | Whether this stock batch is excluded from dashboard alerts, meal planner expiration sidebar, and morning digest emails |
 | `note` | TEXT | NULLABLE | Custom item note |
 | `createdAt` | DATETIME | NOT NULL | Creation timestamp |
 | `updatedAt` | DATETIME | NOT NULL | Last update timestamp |

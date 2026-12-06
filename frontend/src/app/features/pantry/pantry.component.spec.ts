@@ -183,7 +183,7 @@ describe('PantryComponent', () => {
     expect(mockDialog.open).toHaveBeenCalledWith(
       StockItemEditorModalComponent,
       expect.objectContaining({
-        disableClose: true,
+        disableClose: false,
         data: expect.objectContaining({
           stockItem: item,
         }),

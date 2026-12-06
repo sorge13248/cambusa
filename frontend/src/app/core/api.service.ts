@@ -1189,6 +1189,7 @@ export class ApiService {
       price: data.price ?? null,
       isOpen: Boolean(data.isOpen || (data as any).open),
       openedDate: data.openedDate ?? null,
+      hideFromAlerts: Boolean(data.hideFromAlerts),
       note: data.note ?? null,
       productName: data.productName || 'Stock Item',
       locationName: data.locationName ?? null,
@@ -2261,7 +2262,7 @@ export class ApiService {
       uniqueProductsInStockSet.add(item.productId);
       totalStockItems += item.amount;
 
-      if (!item.bestBeforeDate) continue;
+      if (!item.bestBeforeDate || item.hideFromAlerts) continue;
 
       const prod = productMap.get(item.productId);
       const unit = prod?.quStockId ? unitMap.get(prod.quStockId) : null;

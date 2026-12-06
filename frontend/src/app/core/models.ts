@@ -262,6 +262,7 @@ export interface StockItem {
   locationName: string | null;
   isOpen: boolean;
   openedDate: string | null;
+  hideFromAlerts?: boolean;
   note: string | null;
   urgency: 'expired' | 'due_soon' | 'approaching' | 'good' | 'none';
   daysUntilExpiration: number | null;

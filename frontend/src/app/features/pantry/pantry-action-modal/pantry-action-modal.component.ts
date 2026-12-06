@@ -343,7 +343,7 @@ export class PantryActionModalComponent implements OnInit, OnDestroy {
 
   openEditStockItem(item: StockItem): void {
     const editRef = this.dialog.open(StockItemEditorModalComponent, {
-      disableClose: true,
+      disableClose: false,
       data: {
         stockItem: item,
         locations: this.data.locations,

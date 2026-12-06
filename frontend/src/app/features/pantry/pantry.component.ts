@@ -368,7 +368,7 @@ export class PantryComponent implements OnInit {
 
   openEditStockItem(item: StockItem) {
     const dialogRef = this.dialog.open(StockItemEditorModalComponent, {
-      disableClose: true,
+      disableClose: false,
       data: {
         stockItem: item,
         locations: this.locations(),

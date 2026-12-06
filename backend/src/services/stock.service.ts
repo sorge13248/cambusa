@@ -22,6 +22,7 @@ export interface EnrichedStockItemDto {
   locationName: string | null;
   isOpen: boolean;
   openedDate: string | null;
+  hideFromAlerts: boolean;
   note: string | null;
   urgency: 'expired' | 'due_soon' | 'approaching' | 'good' | 'none';
   daysUntilExpiration: number | null;
@@ -123,6 +124,7 @@ export class StockService {
         locationName: location?.name ?? null,
         isOpen: item.isOpen,
         openedDate: item.openedDate,
+        hideFromAlerts: Boolean(item.hideFromAlerts),
         note: item.note,
         urgency,
         daysUntilExpiration,
@@ -189,6 +191,7 @@ export class StockService {
       locationId: targetLocationId,
       isOpen: data.isOpen ?? false,
       openedDate: data.openedDate ?? null,
+      hideFromAlerts: data.hideFromAlerts ?? false,
       note: data.note ?? null,
     });
 
@@ -408,6 +411,7 @@ export class StockService {
       note: item.note,
       isOpen: true,
       openedDate: todayStr,
+      hideFromAlerts: item.hideFromAlerts ?? false,
     });
     const savedOpened = await this.stockRepository.save(newItem);
     await this.recordHistory(householdId, savedOpened.productId, savedOpened.id, 'open', {
@@ -569,6 +573,7 @@ export class StockService {
         locationId: toLocation.id,
         isOpen: sourceItem.isOpen,
         openedDate: sourceItem.openedDate,
+        hideFromAlerts: sourceItem.hideFromAlerts ?? false,
         note: sourceItem.note,
       });
       targetItem = await this.stockRepository.save(targetItem);
@@ -599,6 +604,7 @@ export class StockService {
       note?: string | null;
       isOpen?: boolean;
       openedDate?: string | null;
+      hideFromAlerts?: boolean;
     },
   ): Promise<StockItem> {
     const item = await this.stockRepository.findOne({ where: { id, householdId } });
@@ -659,6 +665,10 @@ export class StockService {
 
     if (data.openedDate !== undefined && item.isOpen) {
       item.openedDate = data.openedDate;
+    }
+
+    if (data.hideFromAlerts !== undefined) {
+      item.hideFromAlerts = data.hideFromAlerts;
     }
 
     return this.stockRepository.save(item);

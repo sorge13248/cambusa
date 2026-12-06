@@ -264,7 +264,7 @@ All catalog list endpoints for quantity units, product groups, locations, and st
 - **Description**: Adds inventory to the pantry. If `bestBeforeDate` is omitted, it is automatically calculated from today using `defaultBestBeforeDaysAfterFreezing` when the target location is a freezer (`isFreezer: true`) and that field is set (`> 0`), or `defaultBestBeforeDays` otherwise. If the product has `cannotBeFrozen: true`, specifying a freezer location (or resolving a default freezer location) is rejected with `400 Bad Request`.
 
 ### `PUT /api/stock/:id`
-- **Description**: Updates attributes of a specific stock inventory batch (quantity, expiration date, storage location, purchase price, notes, and opened state). Rejects assignment to a freezer location if the product is marked as `cannotBeFrozen: true` with `400 Bad Request`.
+- **Description**: Updates attributes of a specific stock inventory batch (quantity, expiration date, storage location, purchase price, notes, opened state, and alert visibility). Rejects assignment to a freezer location if the product is marked as `cannotBeFrozen: true` with `400 Bad Request`.
 - **Body**:
 ```json
 {
@@ -274,7 +274,8 @@ All catalog list endpoints for quantity units, product groups, locations, and st
   "price": 3.49,
   "note": "Bulk discount purchase",
   "isOpen": false,
-  "openedDate": null
+  "openedDate": null,
+  "hideFromAlerts": false
 }
 ```
 
