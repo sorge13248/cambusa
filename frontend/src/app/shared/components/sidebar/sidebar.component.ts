@@ -10,6 +10,11 @@ import { LucideX } from '@lucide/angular';
   styleUrl: './sidebar.component.scss',
 })
 export class SidebarComponent {
+  private static readonly activePushSidebars = new Map<
+    SidebarComponent,
+    { position: 'left' | 'right'; width: string }
+  >();
+
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -33,38 +38,49 @@ export class SidebarComponent {
     });
 
     this.destroyRef.onDestroy(() => {
-      this.clearPushLayout();
+      SidebarComponent.activePushSidebars.delete(this);
+      this.applyActivePushState();
     });
   }
 
   private syncPushLayout(shouldPush: boolean, pos: 'left' | 'right', width: string): void {
-    const root = this.document.documentElement;
-    const body = this.document.body;
-
-    if (!shouldPush) {
-      this.clearPushLayout();
-      return;
-    }
-
-    if (pos === 'right') {
-      root.style.setProperty('--sidebar-push-right', width);
-      root.style.removeProperty('--sidebar-push-left');
-      body.classList.add('has-push-sidebar-right');
-      body.classList.remove('has-push-sidebar-left');
+    if (shouldPush) {
+      SidebarComponent.activePushSidebars.set(this, { position: pos, width });
     } else {
-      root.style.setProperty('--sidebar-push-left', width);
-      root.style.removeProperty('--sidebar-push-right');
-      body.classList.add('has-push-sidebar-left');
-      body.classList.remove('has-push-sidebar-right');
+      SidebarComponent.activePushSidebars.delete(this);
     }
+    this.applyActivePushState();
   }
 
-  private clearPushLayout(): void {
+  private applyActivePushState(): void {
     const root = this.document.documentElement;
     const body = this.document.body;
-    root.style.removeProperty('--sidebar-push-right');
-    root.style.removeProperty('--sidebar-push-left');
-    body.classList.remove('has-push-sidebar-right', 'has-push-sidebar-left');
+
+    let rightWidth: string | null = null;
+    let leftWidth: string | null = null;
+    for (const cfg of SidebarComponent.activePushSidebars.values()) {
+      if (cfg.position === 'right') {
+        rightWidth = cfg.width;
+      } else {
+        leftWidth = cfg.width;
+      }
+    }
+
+    if (rightWidth) {
+      root.style.setProperty('--sidebar-push-right', rightWidth);
+      body.classList.add('has-push-sidebar-right');
+    } else {
+      root.style.removeProperty('--sidebar-push-right');
+      body.classList.remove('has-push-sidebar-right');
+    }
+
+    if (leftWidth) {
+      root.style.setProperty('--sidebar-push-left', leftWidth);
+      body.classList.add('has-push-sidebar-left');
+    } else {
+      root.style.removeProperty('--sidebar-push-left');
+      body.classList.remove('has-push-sidebar-left');
+    }
   }
 
   close(): void {

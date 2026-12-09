@@ -1,0 +1,240 @@
+<div class="rules-tab-container">
+  <section class="active-plan-bar">
+    <div class="active-plan-info">
+      <label for="activeDietPlanSelect" class="section-label">Your Active Diet Plan</label>
+      <p class="section-hint">
+        Diet plans are personal to your user account. Choose "Disabled" at any time to hide nutritional guidance.
+      </p>
+    </div>
+
+    <div class="active-plan-controls">
+      <select
+        id="activeDietPlanSelect"
+        class="form-select"
+        [ngModel]="activePlanId()"
+        (ngModelChange)="onActivePlanSelect($event)"
+      >
+        <option [ngValue]="null">Disabled (No active diet plan)</option>
+        @for (plan of plans(); track plan.id) {
+          <option [ngValue]="plan.id">{{ plan.name }}</option>
+        }
+      </select>
+
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        (click)="isCreatingPlan.set(!isCreatingPlan())"
+      >
+        <svg lucidePlus [size]="14"></svg>
+        <span>New Custom Plan</span>
+      </button>
+    </div>
+  </section>
+
+  @if (isCreatingPlan()) {
+    <section class="create-plan-card">
+      <h4>Create Personal Diet Plan</h4>
+      <div class="create-plan-grid">
+        <div class="form-group">
+          <label for="newDietPlanName">Plan Name</label>
+          <input
+            id="newDietPlanName"
+            type="text"
+            class="form-input"
+            [(ngModel)]="newPlanName"
+            placeholder="e.g., My Balanced Weekly Plan"
+          />
+        </div>
+        <div class="form-group">
+          <label for="newDietPlanDesc">Description (optional)</label>
+          <input
+            id="newDietPlanDesc"
+            type="text"
+            class="form-input"
+            [(ngModel)]="newPlanDescription"
+            placeholder="Personal notes or dietary goals..."
+          />
+        </div>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!newPlanName.trim()" (click)="submitCreatePlan()">
+          <svg lucideCheck [size]="14"></svg> Create &amp; Activate
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="isCreatingPlan.set(false)">Cancel</button>
+      </div>
+    </section>
+  }
+
+  @if (plans().length === 0) {
+    <div class="empty-plans-box">
+      <h4>No Personal Diet Plans Yet</h4>
+      <p>
+        Open the <strong>Templates &amp; JSON</strong> tab to import an out-of-the-box scientific model (such as the
+        Mediterranean Diet pyramid) in one click, or click <strong>New Custom Plan</strong> above.
+      </p>
+    </div>
+  } @else {
+    @if (plans().length > 1) {
+      <div class="plan-switcher-pills">
+        <span class="switcher-label">Editing rules for:</span>
+        @for (p of plans(); track p.id) {
+          <button
+            type="button"
+            class="plan-pill"
+            [class.selected]="selectedPlan()?.id === p.id"
+            (click)="selectPlanForEditing(p.id)"
+          >
+            <span>{{ p.name }}</span>
+            @if (p.isActive) {
+              <span class="active-dot" title="Active plan"></span>
+            }
+          </button>
+        }
+      </div>
+    }
+
+    @if (selectedPlan(); as plan) {
+      <section class="plan-detail-card">
+        @if (!editingPlanMeta()) {
+          <div class="plan-detail-header">
+            <div>
+              <div class="plan-title-row">
+                <h4>{{ plan.name }}</h4>
+                @if (plan.isActive) {
+                  <span class="status-badge active">Active</span>
+                } @else {
+                  <span class="status-badge">Inactive</span>
+                }
+              </div>
+              @if (plan.description) {
+                <p class="plan-desc">{{ plan.description }}</p>
+              }
+              @if (plan.sourceUrl) {
+                <a class="source-link" [href]="plan.sourceUrl" target="_blank" rel="noopener noreferrer">
+                  <svg lucideExternalLink [size]="12"></svg>
+                  <span>Scientific Reference</span>
+                </a>
+              }
+            </div>
+            <div class="plan-header-actions">
+              @if (!plan.isActive) {
+                <button type="button" class="btn btn-primary btn-sm" (click)="onActivePlanSelect(plan.id)">
+                  Activate
+                </button>
+              }
+              <button type="button" class="btn btn-secondary btn-sm" (click)="startEditPlanMeta()" title="Rename plan">
+                <svg lucidePencil [size]="13"></svg>
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm btn-danger-icon"
+                (click)="deleteCurrentPlan()"
+                title="Delete this personal plan"
+              >
+                <svg lucideTrash2 [size]="13"></svg>
+              </button>
+            </div>
+          </div>
+        } @else {
+          <div class="edit-meta-box">
+            <input type="text" class="form-input" [(ngModel)]="editPlanName" placeholder="Plan name" />
+            <input type="text" class="form-input" [(ngModel)]="editPlanDescription" placeholder="Description" />
+            <div class="card-actions">
+              <button type="button" class="btn btn-primary btn-sm" (click)="savePlanMeta()">Save</button>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="editingPlanMeta.set(false)">Cancel</button>
+            </div>
+          </div>
+        }
+
+        <div class="rule-editor-box">
+          <h5>{{ editingRuleId() ? 'Edit Frequency Rule' : 'Add Frequency Rule' }}</h5>
+          @if (foodTypes().length === 0) {
+            <p class="section-hint">
+              No household Food Types exist yet. Open the <strong>Food Types</strong> tab to add categories or load standard pyramid presets.
+            </p>
+          } @else {
+            <div class="rule-form-grid">
+              <div class="form-group">
+                <label>Food Type</label>
+                <select class="form-select" [(ngModel)]="ruleFoodTypeId">
+                  @for (ft of foodTypes(); track ft.id) {
+                    <option [value]="ft.id">{{ ft.name }}</option>
+                  }
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Period</label>
+                <select class="form-select" [(ngModel)]="rulePeriod">
+                  <option value="day">Per Day</option>
+                  <option value="week">Per Week</option>
+                  <option value="month">Per Month</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Min Times</label>
+                <input type="number" min="0" class="form-input" [(ngModel)]="ruleMinCount" placeholder="Optional" />
+              </div>
+              <div class="form-group">
+                <label>Max Times</label>
+                <input type="number" min="0" class="form-input" [(ngModel)]="ruleMaxCount" placeholder="Optional" />
+              </div>
+              <div class="form-group rule-notes-col">
+                <label>Notes (optional)</label>
+                <input type="text" class="form-input" [(ngModel)]="ruleNotes" placeholder="e.g., Prefer whole-grain or oily fish" />
+              </div>
+            </div>
+            @if (ruleError(); as err) {
+              <p class="rule-error">{{ err }}</p>
+            }
+            <div class="card-actions">
+              <button type="button" class="btn btn-primary btn-sm" (click)="submitRule()">
+                <svg lucidePlus [size]="14"></svg>
+                <span>{{ editingRuleId() ? 'Update Rule' : 'Add Rule' }}</span>
+              </button>
+              @if (editingRuleId()) {
+                <button type="button" class="btn btn-secondary btn-sm" (click)="cancelRuleEdit()">Cancel</button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="rules-list">
+          @if (selectedPlanRules().length === 0) {
+            <p class="empty-rules-hint">No rules configured for this plan yet.</p>
+          } @else {
+            @for (rule of selectedPlanRules(); track rule.id) {
+              @let ft = foodTypeMap().get(rule.foodTypeId);
+              <div class="rule-row">
+                <div class="rule-main">
+                  <span class="ft-dot" [style.background-color]="ft?.color || '#64748b'"></span>
+                  <div class="rule-text">
+                    <div class="rule-headline">
+                      <span class="ft-name">{{ ft?.name || 'Unknown Food Type' }}</span>
+                      <span class="target-pill">{{ formatTarget(rule) }}</span>
+                    </div>
+                    @if (rule.notes) {
+                      <span class="rule-notes">{{ rule.notes }}</span>
+                    }
+                  </div>
+                </div>
+                <div class="rule-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="startEditRule(rule)" title="Edit rule">
+                    <svg lucidePencil [size]="13"></svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-danger-icon"
+                    (click)="ruleDeleted.emit(rule.id)"
+                    title="Delete rule"
+                  >
+                    <svg lucideTrash2 [size]="13"></svg>
+                  </button>
+                </div>
+              </div>
+            }
+          }
+        </div>
+      </section>
+    }
+  }
+</div>

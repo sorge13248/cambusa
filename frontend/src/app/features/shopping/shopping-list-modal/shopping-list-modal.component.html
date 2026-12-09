@@ -32,10 +32,10 @@
     </div>
 
     <div class="form-group-checkbox">
-      <label>
-        <input type="checkbox" [(ngModel)]="isDefault" />
-        <span>Set as default shopping list</span>
-      </label>
+      <app-checkbox
+        [(ngModel)]="isDefault"
+        label="Set as default shopping list"
+      ></app-checkbox>
     </div>
   </div>
 

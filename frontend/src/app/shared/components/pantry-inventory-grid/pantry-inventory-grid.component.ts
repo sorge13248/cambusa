@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import {
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -10,6 +11,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -24,6 +26,7 @@ import {
 } from '@lucide/angular';
 import {
   FilterConfig,
+  FoodType,
   Location,
   Product,
   ProductGroup,
@@ -31,6 +34,10 @@ import {
   SavedFilter,
   StockItem,
 } from '../../../core/models.js';
+import {
+  EffectiveProductFoodType,
+  resolveEffectiveProductFoodTypeMap,
+} from '../../../core/diet-plan-evaluator.js';
 import { QuickDateModifierComponent } from '../quick-date-modifier/quick-date-modifier.component.js';
 import { buildAggregatedStockMap } from '../../../core/stock-utils.js';
 import { normalizeForSearch } from '../../../core/text.utils.js';
@@ -86,6 +93,14 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
   readonly expiringSoonDays = input<number>(5);
   readonly syncUrlParams = input<boolean>(true);
   readonly selectedProductIds = input<string[]>([]);
+  readonly foodTypes = input<FoodType[]>([]);
+  readonly recommendedFoodTypeIds = input<string[]>([]);
+  readonly exceededFoodTypeIds = input<string[]>([]);
+  readonly initialFoodTypeId = input<string>('');
+  readonly autofocusSearchOnDesktop = input<boolean>(false);
+
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private hasAppliedDesktopAutofocus = false;
 
   readonly cardSelected = output<PantryCardItem>();
   readonly dateAdjusted = output<{ item: PantryCardItem; newDate: string | null }>();
@@ -96,12 +111,14 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
 
   readonly filteredStock = signal<PantryCardItem[]>([]);
   selectedGroupId = '';
+  selectedFoodTypeId = '';
   selectedLocationId = '';
   selectedStoreId = '';
   selectedAisle = '';
   selectedStatus = 'all';
   sortBy = 'bestBeforeDate';
   readonly searchQuery = signal<string>('');
+  readonly onlyDietRecommended = signal<boolean>(false);
   readonly hasActiveFilters = signal<boolean>(false);
 
   readonly currentPage = signal<number>(1);
@@ -115,6 +132,11 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
   });
 
   readonly selectedProductIdSet = computed(() => new Set(this.selectedProductIds()));
+  readonly effectiveFoodTypeMap = computed<Map<string, EffectiveProductFoodType>>(() =>
+    resolveEffectiveProductFoodTypeMap(this.products(), this.foodTypes()),
+  );
+  readonly recommendedFoodTypeSet = computed(() => new Set(this.recommendedFoodTypeIds()));
+  readonly exceededFoodTypeSet = computed(() => new Set(this.exceededFoodTypeIds()));
 
   private subs = new Subscription();
   private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -124,11 +146,38 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
       // Re-run filtering whenever inputs change
       this.stock();
       this.products();
+      this.foodTypes();
       this.locations();
       this.units();
       this.expiringSoonDays();
       untracked(() => this.applyLocalFilters());
     });
+
+    effect(() => {
+      const initFt = this.initialFoodTypeId();
+      if (initFt) {
+        untracked(() => {
+          this.selectedFoodTypeId = initFt;
+          this.applyLocalFilters();
+        });
+      }
+    });
+
+    effect(() => {
+      const shouldFocus = this.autofocusSearchOnDesktop();
+      const inputRef = this.searchInput();
+      if (shouldFocus && inputRef && !this.hasAppliedDesktopAutofocus) {
+        this.hasAppliedDesktopAutofocus = true;
+        untracked(() => this.focusSearchIfDesktop(inputRef.nativeElement));
+      }
+    });
+  }
+
+  private focusSearchIfDesktop(el: HTMLInputElement): void {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const isDesktop = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 769px)').matches;
+    if (!isDesktop) return;
+    setTimeout(() => el.focus(), 0);
   }
 
   ngOnInit(): void {
@@ -163,6 +212,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
     this.cancelSearchDebounce();
     this.searchQuery.set('');
     this.selectedGroupId = '';
+    this.selectedFoodTypeId = '';
+    this.onlyDietRecommended.set(false);
     this.selectedLocationId = '';
     this.selectedStoreId = '';
     this.selectedAisle = '';
@@ -177,6 +228,12 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
     this.cancelSearchDebounce();
     this.currentPage.set(1);
     this.syncQueryParams();
+    this.applyLocalFilters();
+  }
+
+  toggleDietRecommendedFilter(): void {
+    this.onlyDietRecommended.update((v) => !v);
+    this.currentPage.set(1);
     this.applyLocalFilters();
   }
 
@@ -273,6 +330,8 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
     this.hasActiveFilters.set(
       this.searchQuery().trim().length > 0 ||
         this.selectedGroupId !== '' ||
+        this.selectedFoodTypeId !== '' ||
+        this.onlyDietRecommended() ||
         this.selectedLocationId !== '' ||
         this.selectedStoreId !== '' ||
         this.selectedAisle !== '' ||
@@ -408,6 +467,20 @@ export class PantryInventoryGridComponent implements OnInit, OnDestroy {
 
     if (this.selectedGroupId) {
       cardItems = cardItems.filter((i) => i.productGroupId === this.selectedGroupId);
+    }
+
+    if (this.selectedFoodTypeId) {
+      const effMap = this.effectiveFoodTypeMap();
+      cardItems = cardItems.filter((i) => effMap.get(i.productId)?.foodType.id === this.selectedFoodTypeId);
+    }
+
+    if (this.onlyDietRecommended()) {
+      const effMap = this.effectiveFoodTypeMap();
+      const recSet = this.recommendedFoodTypeSet();
+      cardItems = cardItems.filter((i) => {
+        const ftId = effMap.get(i.productId)?.foodType.id;
+        return Boolean(ftId && recSet.has(ftId));
+      });
     }
 
     if (this.selectedLocationId) {

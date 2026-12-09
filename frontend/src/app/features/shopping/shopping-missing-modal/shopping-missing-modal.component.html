@@ -27,11 +27,11 @@
       <div class="missing-list">
         @for (m of data.missingProducts; track m.productId) {
           <label class="missing-item-row" [class.selected]="selectedIds.has(m.productId)">
-            <input
-              type="checkbox"
+            <app-checkbox
               [checked]="selectedIds.has(m.productId)"
-              (change)="toggle(m.productId)"
-            />
+              [ariaLabel]="'Select ' + m.productName"
+              (changed)="toggle(m.productId)"
+            ></app-checkbox>
 
             <div class="missing-thumb">
               @if (m.productPictureFileNames && m.productPictureFileNames.length > 0) {

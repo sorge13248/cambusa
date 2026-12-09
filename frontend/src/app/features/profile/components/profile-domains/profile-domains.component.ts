@@ -41,6 +41,7 @@ import {
   LucideX,
 } from '@lucide/angular';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component.js';
+import { CheckboxComponent } from '../../../../shared/components/checkbox/checkbox.component.js';
 
 export type DomainTab = 'stores' | 'aisles' | 'locations' | 'units' | 'groups' | 'custom-fields';
 
@@ -52,6 +53,7 @@ export type DomainTab = 'stores' | 'aisles' | 'locations' | 'units' | 'groups' |
     FormsModule,
     RouterLink,
     TabViewComponent,
+    CheckboxComponent,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,

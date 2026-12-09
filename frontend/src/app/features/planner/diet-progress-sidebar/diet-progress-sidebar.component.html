@@ -1,0 +1,181 @@
+<div class="diet-sidebar-content">
+  @if (!activePlan()) {
+    <div class="no-plan-box">
+      <p>You do not have an active personal Diet Plan yet.</p>
+      <button type="button" class="btn btn-primary btn-sm" (click)="configurePlanClicked.emit()">
+        <svg lucideSlidersHorizontal [size]="14"></svg>
+        <span>Choose or Create Plan</span>
+      </button>
+    </div>
+  } @else {
+    <div class="plan-banner">
+      <div class="plan-banner-top">
+        <div>
+          <span class="personal-kicker">Your Active Plan</span>
+          <h4>{{ activePlan()!.name }}</h4>
+        </div>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          (click)="configurePlanClicked.emit()"
+          title="Edit personal diet plan and rules"
+        >
+          <svg lucideSlidersHorizontal [size]="13"></svg>
+          <span>Edit</span>
+        </button>
+      </div>
+      @if (activePlan()!.sourceUrl) {
+        <a class="plan-ref-link" [href]="activePlan()!.sourceUrl" target="_blank" rel="noopener noreferrer">
+          <svg lucideExternalLink [size]="11"></svg>
+          <span>Scientific Guideline Reference</span>
+        </a>
+      }
+    </div>
+
+    @if (unmappedPlannedCount() > 0) {
+      <div class="unmapped-notice">
+        <div class="notice-text">
+          <svg lucideAlertTriangle [size]="14"></svg>
+          <span>{{ unmappedPlannedCount() }} planned product(s) this week have no Food Type assigned yet.</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="openMappingClicked.emit()">
+          <svg lucideLayers [size]="12"></svg>
+          <span>Classify</span>
+        </button>
+      </div>
+    }
+
+    @if (dailyProgress().length > 0) {
+      <section class="period-section">
+        <div class="period-header">
+          <h5>Daily Targets</h5>
+          <div class="day-pills">
+            @for (day of weekDays(); track day.date) {
+              <button
+                type="button"
+                class="day-pill"
+                [class.active]="effectiveReferenceDate() === day.date"
+                [class.today]="day.isToday"
+                (click)="selectDay(day.date)"
+              >
+                {{ day.dayName }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="progress-cards">
+          @for (item of dailyProgress(); track item.rule.id) {
+            <div class="progress-card" [class]="'status-' + item.status">
+              <div class="prog-top">
+                <span class="prog-ft">
+                  <span class="ft-dot" [style.background-color]="item.foodType.color"></span>
+                  <span>{{ item.foodType.name }}</span>
+                </span>
+                <span class="prog-counts">
+                  <strong>{{ item.currentCount }}</strong>
+                  <span class="prog-target">{{ item.targetLabel }}</span>
+                </span>
+              </div>
+              <div class="prog-bar-track">
+                <div
+                  class="prog-bar-fill"
+                  [style.width.%]="item.progressPercent"
+                ></div>
+              </div>
+              <div class="prog-footer">
+                @if (item.status === 'met') {
+                  <span class="status-text met"><svg lucideCheck [size]="11"></svg> On target</span>
+                } @else if (item.status === 'under') {
+                  <span class="status-text under">Need {{ item.deficit }} more today</span>
+                } @else {
+                  <span class="status-text over">+{{ item.excess }} over daily max</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    @if (weeklyProgress().length > 0) {
+      <section class="period-section">
+        <div class="period-header">
+          <h5>Weekly Targets</h5>
+        </div>
+
+        <div class="progress-cards">
+          @for (item of weeklyProgress(); track item.rule.id) {
+            <div class="progress-card" [class]="'status-' + item.status">
+              <div class="prog-top">
+                <span class="prog-ft">
+                  <span class="ft-dot" [style.background-color]="item.foodType.color"></span>
+                  <span>{{ item.foodType.name }}</span>
+                </span>
+                <span class="prog-counts">
+                  <strong>{{ item.currentCount }}</strong>
+                  <span class="prog-target">{{ item.targetLabel }}</span>
+                </span>
+              </div>
+              <div class="prog-bar-track">
+                <div
+                  class="prog-bar-fill"
+                  [style.width.%]="item.progressPercent"
+                ></div>
+              </div>
+              <div class="prog-footer">
+                @if (item.status === 'met') {
+                  <span class="status-text met"><svg lucideCheck [size]="11"></svg> On target</span>
+                } @else if (item.status === 'under') {
+                  <span class="status-text under">Need {{ item.deficit }} more this week</span>
+                } @else {
+                  <span class="status-text over">+{{ item.excess }} over weekly max</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    @if (monthlyProgress().length > 0) {
+      <section class="period-section">
+        <div class="period-header">
+          <h5>Monthly Targets</h5>
+        </div>
+
+        <div class="progress-cards">
+          @for (item of monthlyProgress(); track item.rule.id) {
+            <div class="progress-card" [class]="'status-' + item.status">
+              <div class="prog-top">
+                <span class="prog-ft">
+                  <span class="ft-dot" [style.background-color]="item.foodType.color"></span>
+                  <span>{{ item.foodType.name }}</span>
+                </span>
+                <span class="prog-counts">
+                  <strong>{{ item.currentCount }}</strong>
+                  <span class="prog-target">{{ item.targetLabel }}</span>
+                </span>
+              </div>
+              <div class="prog-bar-track">
+                <div
+                  class="prog-bar-fill"
+                  [style.width.%]="item.progressPercent"
+                ></div>
+              </div>
+              <div class="prog-footer">
+                @if (item.status === 'met') {
+                  <span class="status-text met"><svg lucideCheck [size]="11"></svg> On target</span>
+                } @else if (item.status === 'under') {
+                  <span class="status-text under">Need {{ item.deficit }} more this month</span>
+                } @else {
+                  <span class="status-text over">+{{ item.excess }} over monthly max</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+  }
+</div>

@@ -363,8 +363,13 @@ export class ProductsComponent implements OnInit, OnDestroy {
     firstValueFrom(dialogRef.closed).then((res: any) => {
       if (res) {
         if (typeof res === 'object' && res.product) {
-          const { product } = res;
-          this.products.set(this.products().map((item) => (item.id === product.id ? product : item)));
+          const { product, isNew } = res;
+          const currentList = this.products();
+          if (isNew) {
+            this.products.set([product, ...currentList]);
+          } else {
+            this.products.set(currentList.map((item) => (item.id === product.id ? product : item)));
+          }
           this.applyFilter();
         } else {
           this.loadData();

@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { Subscription } from 'rxjs';
@@ -8,6 +9,7 @@ import {
   LucideBookOpen,
   LucideChevronRight,
   LucideClock,
+  LucideCopy,
   LucideFolderTree,
   LucideHistory,
   LucideLayers,
@@ -24,6 +26,7 @@ import {
   LucideX,
 } from '@lucide/angular';
 import {
+  FoodType,
   Location,
   MealieLinkedFood,
   MealieLinkedRecipe,
@@ -32,6 +35,10 @@ import {
   ProductMemberRatingDto,
   ProductStore,
 } from '../../../core/models.js';
+import {
+  EffectiveProductFoodType,
+  resolveEffectiveProductFoodTypeMap,
+} from '../../../core/diet-plan-evaluator.js';
 import { ApiService } from '../../../core/api.service.js';
 import { SyncService } from '../../../core/sync.service.js';
 import { compareByNumericOrder } from '../../../core/sorting.utils.js';
@@ -60,6 +67,7 @@ export interface ConfiguredStoreInfo {
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     ProductDetailViewComponent,
     CollapsibleSectionComponent,
     StarRatingComponent,
@@ -67,6 +75,7 @@ export interface ConfiguredStoreInfo {
     LucideBookOpen,
     LucideChevronRight,
     LucideClock,
+    LucideCopy,
     LucideFolderTree,
     LucideHistory,
     LucideLayers,
@@ -115,7 +124,22 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   }
 
   readonly mode = signal<'info' | 'edit'>('info');
+  readonly isDuplicating = signal<boolean>(false);
   readonly modalData = signal<ProductInfoModalData>(this.rawData);
+  readonly editorData = computed<ProductEditorModalData>(() => {
+    const base = this.modalData();
+    if (this.isDuplicating() && base.product) {
+      return {
+        ...base,
+        product: null,
+        duplicateFrom: {
+          ...base.product,
+          stores: this.productStores(),
+        },
+      };
+    }
+    return base;
+  });
   private latestSavedResult: { product: Product; isNew: boolean } | null = null;
 
   private subs = new Subscription();
@@ -138,6 +162,7 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   readonly isMealieConfigured = signal<boolean>(false);
   readonly productStores = signal<ProductStore[]>([]);
   readonly customFieldDefinitions = signal<ProductCustomField[]>([]);
+  readonly foodTypes = signal<FoodType[]>([]);
   readonly myRating = signal<number | null>(null);
   readonly householdMemberCount = signal<number>(1);
   readonly otherMembersRatings = signal<ProductMemberRatingDto[]>([]);
@@ -177,6 +202,18 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
     const parentId = this.product()?.parentProductId;
     if (!parentId) return null;
     return this.modalData().allProducts.find((p) => p.id === parentId)?.name ?? null;
+  });
+
+  readonly effectiveFoodType = computed<EffectiveProductFoodType | null>(() => {
+    const p = this.product();
+    const fts = this.foodTypes();
+    if (!p || fts.length === 0) return null;
+    const allProds = this.modalData().allProducts || [];
+    const mergedProds = allProds.some((item) => item.id === p.id)
+      ? allProds.map((item) => (item.id === p.id ? p : item))
+      : [...allProds, p];
+    const resolved = resolveEffectiveProductFoodTypeMap(mergedProds, fts);
+    return resolved.get(p.id) ?? null;
   });
 
   readonly defaultLocation = computed<Location | null>(() => {
@@ -437,6 +474,13 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
         .catch(() => this.customFieldDefinitions.set([]));
     }
 
+    if (typeof this.api.getFoodTypes === 'function') {
+      this.api
+        .getFoodTypes()
+        .then((fts) => this.foodTypes.set([...(fts || [])].sort(compareByNumericOrder)))
+        .catch(() => this.foodTypes.set([]));
+    }
+
     if (p.id && typeof this.api.getProductRatings === 'function') {
       this.api
         .getProductRatings(p.id)
@@ -451,6 +495,29 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
 
   selectPhoto(index: number): void {
     this.activePhotoIndex.set(index);
+  }
+
+  async onFoodTypeChange(foodTypeId: string | null): Promise<void> {
+    const p = this.product();
+    if (!p?.id || typeof this.api.updateProduct !== 'function') return;
+    const normalizedId = foodTypeId || null;
+    const updatedProduct: Product = { ...p, foodTypeId: normalizedId };
+    this.modalData.update((curr) => ({
+      ...curr,
+      product: updatedProduct,
+      allProducts: (curr.allProducts || []).map((item) => (item.id === p.id ? updatedProduct : item)),
+    }));
+    this.latestSavedResult = { product: updatedProduct, isNew: false };
+    try {
+      await this.api.updateProduct(p.id, { foodTypeId: normalizedId });
+    } catch {
+      // Revert on failure
+      this.modalData.update((curr) => ({
+        ...curr,
+        product: p,
+        allProducts: (curr.allProducts || []).map((item) => (item.id === p.id ? p : item)),
+      }));
+    }
   }
 
   async onMyRatingChange(rating: number | null): Promise<void> {
@@ -481,6 +548,13 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   }
 
   switchToEdit(): void {
+    this.isDuplicating.set(false);
+    this.mode.set('edit');
+  }
+
+  duplicateProduct(): void {
+    if (!this.product()) return;
+    this.isDuplicating.set(true);
     this.mode.set('edit');
   }
 
@@ -548,6 +622,7 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
 
   onSaved(result: { product: Product; isNew: boolean }): void {
     this.latestSavedResult = result;
+    this.isDuplicating.set(false);
     this.modalData.update((prev) => ({
       ...prev,
       product: result.product,
@@ -557,6 +632,7 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   }
 
   onEditCancelled(): void {
+    this.isDuplicating.set(false);
     this.mode.set('info');
   }
 

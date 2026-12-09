@@ -69,7 +69,7 @@ export class AuthService {
         typeof window !== 'undefined' ? window.localStorage?.getItem('cambusa_active_household') : null;
       if (storedHhId) {
         this.activeHouseholdId.set(storedHhId);
-        this.api.activeHouseholdId.set(storedHhId);
+        this.api.activeHouseholdId?.set(storedHhId);
       }
     }
 

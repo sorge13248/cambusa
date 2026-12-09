@@ -627,16 +627,29 @@ All catalog list endpoints for quantity units, product groups, locations, and st
   "lastSyncAt": "2026-11-23T10:00:00.000Z",
   "changes": {
     "products": [],
+    "productRatings": [],
     "stock": [],
+    "stockHistory": [],
     "shoppingListItems": [],
-    "shoppingLists": []
-  },
-  "deletions": [
-    {
-      "entityType": "stock",
-      "entityId": "item-uuid"
-    }
-  ]
+    "shoppingLists": [],
+    "mealPlanEntries": [],
+    "dietPlans": [],
+    "dietPlanRules": [],
+    "catalogs": {
+      "units": [],
+      "groups": [],
+      "locations": [],
+      "stores": [],
+      "customFields": [],
+      "foodTypes": []
+    },
+    "deletions": [
+      {
+        "entityType": "stock",
+        "entityId": "item-uuid"
+      }
+    ]
+  }
 }
 ```
 - **Response**:
@@ -645,19 +658,33 @@ All catalog list endpoints for quantity units, product groups, locations, and st
   "syncedAt": "2026-11-23T10:45:00.000Z",
   "serverChanges": {
     "products": [],
+    "productRatings": [],
     "stock": [],
+    "stockHistory": [],
     "shoppingListItems": [],
-    "shoppingLists": []
+    "shoppingLists": [],
+    "mealPlanEntries": [],
+    "dietPlans": [],
+    "dietPlanRules": [],
+    "catalogs": {
+      "units": [],
+      "groups": [],
+      "locations": [],
+      "stores": [],
+      "customFields": [],
+      "foodTypes": []
+    }
   },
   "tombstones": [
     {
-      "entityType": "stock",
+      "entityType": "stock_item",
       "entityId": "item-uuid",
       "deletedAt": "2026-11-23T10:30:00.000Z"
     }
   ]
 }
 ```
+- **Isolation Notes**: `catalogs.foodTypes` and `products[].foodTypeId` are synchronized at the active `householdId` level (converging duplicate offline `foodType.key` creations automatically), whereas `dietPlans` and `dietPlanRules` (along with their `SyncTombstone` records via `userId`) are isolated strictly to `(householdId, currentUser.id)`.
 
 ---
 

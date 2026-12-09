@@ -1,0 +1,85 @@
+:host {
+  display: inline-flex;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+.cambusa-checkbox {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.88rem;
+  line-height: 1.35;
+  color: var(--text-primary, #f8fafc);
+
+  &.is-disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.checkbox-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.checkbox-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+
+  &:focus-visible + .checkbox-box {
+    outline: 2px solid var(--primary, #10b981);
+    outline-offset: 2px;
+  }
+}
+
+.checkbox-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border, #475569);
+  background: var(--bg-surface, rgba(15, 23, 42, 0.55));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #052e16;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+
+  &.is-checked {
+    background: var(--primary, #10b981);
+    border-color: var(--primary, #10b981);
+  }
+}
+
+.cambusa-checkbox:not(.is-disabled):hover .checkbox-box:not(.is-checked) {
+  border-color: var(--primary, #10b981);
+}
+
+.checkbox-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkbox-label {
+  font-weight: 550;
+}
+
+.checkbox-hint {
+  font-size: 0.76rem;
+  color: var(--text-secondary, #94a3b8);
+}

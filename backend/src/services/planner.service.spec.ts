@@ -1,6 +1,9 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { DataSource } from 'typeorm';
 import {
+  DietPlan,
+  DietPlanRule,
+  FoodType,
   Household,
   HouseholdInvitation,
   HouseholdMember,
@@ -38,11 +41,17 @@ describe('PlannerService & MealPlanEntry Sync', () => {
       database: ':memory:',
       entities: [
         User,
-        Household,
+        DietPlan,
+  DietPlanRule,
+  FoodType,
+  Household,
         HouseholdMember,
         HouseholdInvitation,
         QuantityUnit,
         ProductGroup,
+        FoodType,
+        DietPlan,
+        DietPlanRule,
         Location,
         Store,
         Aisle,

@@ -1,0 +1,131 @@
+.food-types-tab-container {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border, #334155);
+
+  h4 {
+    margin: 0;
+    font-size: 0.94rem;
+    color: var(--text-primary, #f8fafc);
+  }
+
+  p {
+    margin: 3px 0 0;
+    font-size: 0.78rem;
+    color: var(--text-secondary, #94a3b8);
+  }
+}
+
+.add-ft-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flex-grow {
+  flex: 1 1 auto;
+}
+
+.form-input {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #334155);
+  background: var(--bg-surface, #1e293b);
+  color: var(--text-primary, #f8fafc);
+  font-size: 0.85rem;
+}
+
+.color-picker {
+  width: 36px;
+  height: 34px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #334155);
+  background: var(--bg-surface, #1e293b);
+  cursor: pointer;
+}
+
+.empty-ft-state {
+  padding: 20px;
+  border-radius: 10px;
+  border: 1px dashed var(--border, #334155);
+  text-align: center;
+  color: var(--text-secondary, #94a3b8);
+  font-size: 0.84rem;
+}
+
+.ft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.ft-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.ft-color-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.ft-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary, #f8fafc);
+}
+
+.ft-key {
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.5);
+  color: var(--text-secondary, #94a3b8);
+}
+
+.ft-count {
+  font-size: 0.74rem;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.ft-actions,
+.ft-edit-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ft-edit-inline {
+  width: 100%;
+}
+
+.btn-danger-icon:hover {
+  color: #f87171;
+}

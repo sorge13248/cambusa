@@ -99,18 +99,18 @@
         </div>
 
         <div class="form-group-checkbox">
-          <label>
-            <input type="checkbox" [(ngModel)]="consumeMarkAsOpen" />
-            <span>Mark as opened instead of consumed</span>
-          </label>
+          <app-checkbox
+            [(ngModel)]="consumeMarkAsOpen"
+            label="Mark as opened instead of consumed"
+          ></app-checkbox>
         </div>
 
         @if (!consumeMarkAsOpen) {
           <div class="form-group-checkbox">
-            <label>
-              <input type="checkbox" [(ngModel)]="consumeIsSpoiled" />
-              <span>Mark as spoiled / expired</span>
-            </label>
+            <app-checkbox
+              [(ngModel)]="consumeIsSpoiled"
+              label="Mark as spoiled / expired"
+            ></app-checkbox>
           </div>
         }
 

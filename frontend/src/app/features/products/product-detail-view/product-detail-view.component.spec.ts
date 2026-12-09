@@ -153,4 +153,77 @@ describe('ProductDetailViewComponent', () => {
     expect(mockApiService.rotateProductPicture).toHaveBeenCalledWith('p1', 'existing.webp', 90);
     expect(mockApiService.reorderProductPictures).toHaveBeenCalledWith('p1', ['existing.webp', 'pic1.webp']);
   });
+
+  it('should pre-fill all fields and photos from duplicateFrom with "Copy of <name>" and create a new product on save', async () => {
+    mockApiService.createProduct.mockResolvedValue({
+      id: 'p-copy',
+      name: 'Copy of Olive Oil',
+      pictureFileNames: ['oil-1.webp'],
+      householdId: 'h1',
+    });
+    mockApiService.getProduct.mockResolvedValue({
+      id: 'p-copy',
+      name: 'Copy of Olive Oil',
+      pictureFileNames: ['oil-1.webp'],
+      householdId: 'h1',
+    });
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ProductDetailViewComponent],
+      providers: [
+        { provide: Dialog, useValue: mockDialog },
+        { provide: ApiService, useValue: mockApiService },
+      ],
+    }).compileComponents();
+
+    const dupFixture = TestBed.createComponent(ProductDetailViewComponent);
+    dupFixture.componentRef.setInput('data', {
+      product: null,
+      duplicateFrom: {
+        id: 'p1',
+        name: 'Olive Oil',
+        description: 'Cold pressed',
+        pictureFileNames: ['oil-1.webp'],
+        barcodes: ['12345'],
+        minStockAmount: 2,
+        householdId: 'h1',
+        stores: [],
+      } as any,
+      allProducts: [],
+      productGroups: [],
+      locations: [],
+      units: [],
+      stores: [],
+    });
+    dupFixture.detectChanges();
+    await dupFixture.whenStable();
+
+    const dupComp = dupFixture.componentInstance;
+    expect(dupComp.formProduct.name).toBe('Copy of Olive Oil');
+    expect(dupComp.formProduct.description).toBe('Cold pressed');
+    expect(dupComp.barcodes()).toEqual(['12345']);
+    expect(dupComp.photos().map((p) => p.fileName)).toEqual(['oil-1.webp']);
+    expect(dupComp.isDirty()).toBe(false);
+
+    const savedSpy = vi.fn();
+    dupComp.saved.subscribe(savedSpy);
+
+    await dupComp.saveProduct();
+
+    expect(mockApiService.createProduct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Copy of Olive Oil',
+        pictureFileNames: ['oil-1.webp'],
+        barcodes: ['12345'],
+      }),
+    );
+    expect(mockApiService.deleteProductPicture).not.toHaveBeenCalled();
+    expect(savedSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isNew: true,
+        product: expect.objectContaining({ id: 'p-copy' }),
+      }),
+    );
+  });
 });

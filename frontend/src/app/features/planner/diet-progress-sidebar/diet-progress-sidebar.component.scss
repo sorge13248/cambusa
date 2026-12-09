@@ -1,0 +1,246 @@
+.diet-sidebar-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.no-plan-box {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--border, #334155);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+
+  p {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--text-secondary, #cbd5e1);
+  }
+}
+
+.plan-banner {
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .plan-banner-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .personal-kicker {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #34d399;
+  }
+
+  h4 {
+    margin: 2px 0 0;
+    font-size: 0.94rem;
+    color: var(--text-primary, #f8fafc);
+  }
+
+  .plan-ref-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    color: #38bdf8;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.unmapped-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+
+  .notice-text {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: #fcd34d;
+  }
+}
+
+.period-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.period-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  h5 {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-secondary, #94a3b8);
+  }
+}
+
+.day-pills {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.day-pill {
+  padding: 4px 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border, #334155);
+  background: transparent;
+  color: var(--text-secondary, #cbd5e1);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &.today {
+    border-color: rgba(56, 189, 248, 0.5);
+  }
+
+  &.active {
+    background: var(--primary, #10b981);
+    border-color: var(--primary, #10b981);
+    color: #052e16;
+  }
+}
+
+.progress-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progress-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  &.status-over {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.06);
+
+    .prog-bar-fill {
+      background-color: #ef4444;
+    }
+  }
+
+  &.status-under .prog-bar-fill {
+    background-color: #f59e0b;
+  }
+
+  &.status-met .prog-bar-fill {
+    background-color: #10b981;
+  }
+}
+
+.prog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.prog-ft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-primary, #f8fafc);
+  min-width: 0;
+
+  span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.ft-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.prog-counts {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--text-primary, #f8fafc);
+
+  .prog-target {
+    font-size: 0.72rem;
+    color: var(--text-secondary, #94a3b8);
+  }
+}
+
+.prog-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.6);
+  overflow: hidden;
+}
+
+.prog-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.prog-footer {
+  font-size: 0.71rem;
+
+  .status-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+
+    &.met {
+      color: #34d399;
+    }
+
+    &.under {
+      color: #fbbf24;
+    }
+
+    &.over {
+      color: #f87171;
+    }
+  }
+}

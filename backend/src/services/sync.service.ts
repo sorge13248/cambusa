@@ -2,18 +2,22 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MoreThan, Repository } from 'typeorm';
+import { IsNull, MoreThan, Repository } from 'typeorm';
 import { compareByName, compareByNumericOrder } from '../common/sorting.utils.js';
 import { SyncPayloadDto, SyncResponseDto } from '../common/sync/sync.types.js';
 import { readSyncEpoch } from './maintenance.service.js';
 import { ProductsService } from './products.service.js';
 import { resolveUploadsDir } from '../load-env.js';
 import {
+  DietPlan,
+  DietPlanRule,
+  FoodType,
   Location,
   MealPlanEntry,
   Product,
   ProductCustomField,
   ProductGroup,
+  ProductPicture,
   ProductRating,
   ProductStore,
   QuantityUnit,
@@ -65,6 +69,18 @@ export class SyncService {
     @Optional()
     @InjectRepository(StockHistory)
     private readonly stockHistoryRepository?: Repository<StockHistory>,
+    @Optional()
+    @InjectRepository(ProductPicture)
+    private readonly productPicturesRepository?: Repository<ProductPicture>,
+    @Optional()
+    @InjectRepository(FoodType)
+    private readonly foodTypesRepository?: Repository<FoodType>,
+    @Optional()
+    @InjectRepository(DietPlan)
+    private readonly dietPlansRepository?: Repository<DietPlan>,
+    @Optional()
+    @InjectRepository(DietPlanRule)
+    private readonly dietPlanRulesRepository?: Repository<DietPlanRule>,
   ) {}
 
   async sync(householdId: string, payload: SyncPayloadDto, currentUserId?: string): Promise<SyncResponseDto> {
@@ -140,9 +156,69 @@ export class SyncService {
       }
     }
 
+    const remappedFoodTypeIds = new Map<string, string>();
+    if (changes.catalogs?.foodTypes && this.foodTypesRepository) {
+      for (const ft of changes.catalogs.foodTypes) {
+        if (!ft.id || !ft.name) continue;
+        const rawKey = (ft.key || ft.name)
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_]+/g, '_')
+          .replace(/^_+|_+$/g, '');
+        const key = rawKey || `type_${ft.id.slice(0, 8)}`;
+        const existingById = await this.foodTypesRepository.findOne({ where: { id: ft.id, householdId } });
+        if (existingById) {
+          const conflictingKey =
+            existingById.key !== key
+              ? await this.foodTypesRepository.findOne({ where: { key, householdId } })
+              : null;
+          Object.assign(existingById, ft, {
+            householdId,
+            key: conflictingKey && conflictingKey.id !== existingById.id ? existingById.key : key,
+          });
+          await this.foodTypesRepository.save(existingById);
+        } else {
+          const existingByKey = await this.foodTypesRepository.findOne({ where: { key, householdId } });
+          if (existingByKey) {
+            remappedFoodTypeIds.set(ft.id, existingByKey.id);
+            await this.tombstonesRepository.save(
+              this.tombstonesRepository.create({
+                householdId,
+                userId: null,
+                entityType: 'food_type',
+                entityId: ft.id,
+                deletedAt: new Date(),
+              }),
+            );
+          } else {
+            await this.foodTypesRepository.save(
+              this.foodTypesRepository.create({
+                ...ft,
+                key,
+                color: ft.color || '#22c55e',
+                sortOrder: ft.sortOrder ?? 0,
+                householdId,
+              }),
+            );
+          }
+        }
+      }
+    }
+
     if (changes.products) {
       for (const p of changes.products) {
         if (!p.id || !p.name) continue;
+        if (p.foodTypeId && remappedFoodTypeIds.has(p.foodTypeId)) {
+          p.foodTypeId = remappedFoodTypeIds.get(p.foodTypeId)!;
+        }
+        if (p.foodTypeId && this.foodTypesRepository) {
+          const validFt = await this.foodTypesRepository.findOne({
+            where: { id: p.foodTypeId, householdId },
+          });
+          if (!validFt) {
+            p.foodTypeId = null;
+          }
+        }
         if (p.cannotBeFrozen) {
           p.defaultBestBeforeDaysAfterFreezing = null;
           p.defaultBestBeforeDaysAfterThawing = null;
@@ -159,7 +235,10 @@ export class SyncService {
           Object.assign(existing, productUpdates);
           await this.productsRepository.save(existing);
         } else {
-          await this.productsRepository.save(this.productsRepository.create({ ...p, householdId }));
+          const saved = await this.productsRepository.save(this.productsRepository.create({ ...p, householdId }));
+          if (Array.isArray(saved.pictureFileNames) && saved.pictureFileNames.length > 0) {
+            await this.ensureSyncedPictureMappings(saved.id, householdId, saved.pictureFileNames);
+          }
         }
       }
     }
@@ -290,27 +369,102 @@ export class SyncService {
       }
     }
 
+    if (changes.dietPlans && this.dietPlansRepository && currentUserId) {
+      for (const dp of changes.dietPlans) {
+        if (!dp.id || !dp.name) continue;
+        const anyExisting = await this.dietPlansRepository.findOne({ where: { id: dp.id } });
+        if (anyExisting && (anyExisting.userId !== currentUserId || anyExisting.householdId !== householdId)) {
+          continue;
+        }
+        let savedPlan: DietPlan;
+        if (anyExisting) {
+          Object.assign(anyExisting, dp, { householdId, userId: currentUserId });
+          savedPlan = await this.dietPlansRepository.save(anyExisting);
+        } else {
+          savedPlan = await this.dietPlansRepository.save(
+            this.dietPlansRepository.create({
+              ...dp,
+              householdId,
+              userId: currentUserId,
+              isActive: Boolean(dp.isActive),
+            }),
+          );
+        }
+        if (savedPlan.isActive) {
+          const otherActivePlans = await this.dietPlansRepository.find({
+            where: { householdId, userId: currentUserId, isActive: true },
+          });
+          for (const other of otherActivePlans) {
+            if (other.id !== savedPlan.id) {
+              other.isActive = false;
+              await this.dietPlansRepository.save(other);
+            }
+          }
+        }
+      }
+    }
+
+    if (changes.dietPlanRules && this.dietPlanRulesRepository && this.dietPlansRepository && currentUserId) {
+      const validPeriods = new Set(['day', 'week', 'month']);
+      for (const rule of changes.dietPlanRules) {
+        if (!rule.id || !rule.dietPlanId || !rule.foodTypeId || !rule.period) continue;
+        if (!validPeriods.has(rule.period)) continue;
+        const resolvedFoodTypeId = remappedFoodTypeIds.get(rule.foodTypeId) ?? rule.foodTypeId;
+        const parentPlan = await this.dietPlansRepository.findOne({
+          where: { id: rule.dietPlanId, householdId, userId: currentUserId },
+        });
+        if (!parentPlan) continue;
+        if (this.foodTypesRepository) {
+          const ft = await this.foodTypesRepository.findOne({
+            where: { id: resolvedFoodTypeId, householdId },
+          });
+          if (!ft) continue;
+        }
+        const anyExisting = await this.dietPlanRulesRepository.findOne({ where: { id: rule.id } });
+        if (anyExisting && (anyExisting.userId !== currentUserId || anyExisting.householdId !== householdId)) {
+          continue;
+        }
+        if (anyExisting) {
+          Object.assign(anyExisting, rule, {
+            foodTypeId: resolvedFoodTypeId,
+            householdId,
+            userId: currentUserId,
+          });
+          await this.dietPlanRulesRepository.save(anyExisting);
+        } else {
+          await this.dietPlanRulesRepository.save(
+            this.dietPlanRulesRepository.create({
+              ...rule,
+              foodTypeId: resolvedFoodTypeId,
+              householdId,
+              userId: currentUserId,
+              minCount: rule.minCount ?? null,
+              maxCount: rule.maxCount ?? null,
+              notes: rule.notes ?? null,
+              sortOrder: rule.sortOrder ?? 0,
+            }),
+          );
+        }
+      }
+    }
+
     if (changes.deletions && changes.deletions.length > 0) {
       for (const del of changes.deletions) {
         if (!del.entityId || !del.entityType) continue;
         const entityType = del.entityType;
         const id = del.entityId;
+        let tombstoneUserId: string | null = null;
         if (entityType === 'stock' || entityType === 'stock_item') {
           await this.stockRepository.delete({ id, householdId });
         } else if (entityType === 'product') {
           const product = await this.productsRepository.findOne({ where: { id, householdId } });
           await this.productsRepository.delete({ id, householdId });
+          if (this.productPicturesRepository) {
+            await this.productPicturesRepository.delete({ productId: id, householdId });
+          }
           if (product?.pictureFileNames && product.pictureFileNames.length > 0) {
-            const uploadsDir = resolveUploadsDir();
             for (const fileName of product.pictureFileNames) {
-              try {
-                const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '');
-                if (safeName) {
-                  await unlink(join(uploadsDir, 'products', safeName));
-                }
-              } catch {
-                // ignore missing file
-              }
+              await this.unlinkSyncedPictureIfUnreferenced(fileName, id);
             }
           }
         } else if (entityType === 'shopping_item') {
@@ -327,6 +481,63 @@ export class SyncService {
           await this.storesRepository.delete({ id, householdId });
         } else if (entityType === 'product_custom_field' && this.customFieldsRepository) {
           await this.customFieldsRepository.delete({ id, householdId });
+        } else if (entityType === 'food_type' && this.foodTypesRepository) {
+          const affectedProducts = await this.productsRepository.find({
+            where: { householdId, foodTypeId: id },
+          });
+          for (const prod of affectedProducts) {
+            prod.foodTypeId = null;
+            await this.productsRepository.save(prod);
+          }
+          if (this.dietPlanRulesRepository) {
+            const dependentRules = await this.dietPlanRulesRepository.find({
+              where: { householdId, foodTypeId: id },
+            });
+            for (const depRule of dependentRules) {
+              await this.tombstonesRepository.save(
+                this.tombstonesRepository.create({
+                  householdId,
+                  userId: depRule.userId,
+                  entityType: 'diet_plan_rule',
+                  entityId: depRule.id,
+                  deletedAt: new Date(),
+                }),
+              );
+            }
+          }
+          await this.foodTypesRepository.delete({ id, householdId });
+        } else if (entityType === 'diet_plan' && this.dietPlansRepository) {
+          if (!currentUserId) continue;
+          const existingPlan = await this.dietPlansRepository.findOne({
+            where: { id, householdId, userId: currentUserId },
+          });
+          if (!existingPlan) continue;
+          tombstoneUserId = currentUserId;
+          if (this.dietPlanRulesRepository) {
+            const childRules = await this.dietPlanRulesRepository.find({
+              where: { dietPlanId: id, householdId, userId: currentUserId },
+            });
+            for (const cr of childRules) {
+              await this.tombstonesRepository.save(
+                this.tombstonesRepository.create({
+                  householdId,
+                  userId: currentUserId,
+                  entityType: 'diet_plan_rule',
+                  entityId: cr.id,
+                  deletedAt: new Date(),
+                }),
+              );
+            }
+          }
+          await this.dietPlansRepository.delete({ id, householdId, userId: currentUserId });
+        } else if (entityType === 'diet_plan_rule' && this.dietPlanRulesRepository) {
+          if (!currentUserId) continue;
+          const existingRule = await this.dietPlanRulesRepository.findOne({
+            where: { id, householdId, userId: currentUserId },
+          });
+          if (!existingRule) continue;
+          tombstoneUserId = currentUserId;
+          await this.dietPlanRulesRepository.delete({ id, householdId, userId: currentUserId });
         } else if (entityType === 'meal_plan_entry' && this.mealPlanRepository) {
           await this.mealPlanRepository.delete({ id, householdId });
         } else if (entityType === 'stock_history' && this.stockHistoryRepository) {
@@ -335,6 +546,7 @@ export class SyncService {
         await this.tombstonesRepository.save(
           this.tombstonesRepository.create({
             householdId,
+            userId: tombstoneUserId,
             entityType: entityType === 'stock' ? 'stock_item' : entityType,
             entityId: id,
             deletedAt: new Date(),
@@ -394,16 +606,44 @@ export class SyncService {
     const serverCustomFields = this.customFieldsRepository
       ? (await this.customFieldsRepository.find({ where: filter('product_custom_field') })).sort(compareByNumericOrder)
       : [];
+    const serverFoodTypes = this.foodTypesRepository
+      ? (await this.foodTypesRepository.find({ where: filter('food_type') })).sort(compareByNumericOrder)
+      : [];
     const serverMealPlanEntries = this.mealPlanRepository
       ? await this.mealPlanRepository.find({
           where: filter('meal_plan_entry'),
           order: { date: 'ASC', sortOrder: 'ASC', createdAt: 'ASC' },
         })
       : [];
+    const userFilter = () => {
+      if (!currentUserId) return null;
+      if (!effectiveSince) return { householdId, userId: currentUserId };
+      return { householdId, userId: currentUserId, updatedAt: MoreThan(effectiveSince) };
+    };
+    const uWhere = userFilter();
+    const serverDietPlans =
+      this.dietPlansRepository && uWhere
+        ? await this.dietPlansRepository.find({
+            where: uWhere,
+            order: { createdAt: 'ASC' },
+          })
+        : [];
+    const serverDietPlanRules =
+      this.dietPlanRulesRepository && uWhere
+        ? await this.dietPlanRulesRepository.find({
+            where: uWhere,
+            order: { sortOrder: 'ASC', createdAt: 'ASC' },
+          })
+        : [];
 
     const tombstones = lastSyncDate
       ? await this.tombstonesRepository.find({
-          where: { householdId, deletedAt: MoreThan(lastSyncDate) },
+          where: currentUserId
+            ? [
+                { householdId, userId: IsNull(), deletedAt: MoreThan(lastSyncDate) },
+                { householdId, userId: currentUserId, deletedAt: MoreThan(lastSyncDate) },
+              ]
+            : { householdId, userId: IsNull(), deletedAt: MoreThan(lastSyncDate) },
         })
       : [];
 
@@ -419,12 +659,15 @@ export class SyncService {
         shoppingListItems: serverShoppingItems,
         shoppingLists: serverShoppingLists,
         mealPlanEntries: serverMealPlanEntries,
+        dietPlans: serverDietPlans,
+        dietPlanRules: serverDietPlanRules,
         catalogs: {
           units: serverUnits,
           groups: serverGroups,
           locations: serverLocations,
           stores: serverStores,
           customFields: serverCustomFields,
+          foodTypes: serverFoodTypes,
         },
       },
       tombstones: tombstones.map((t) => ({
@@ -433,5 +676,64 @@ export class SyncService {
         deletedAt: t.deletedAt,
       })),
     };
+  }
+
+  private async ensureSyncedPictureMappings(
+    productId: string,
+    householdId: string,
+    fileNames: string[],
+  ): Promise<void> {
+    if (this.productsService) {
+      await this.productsService.ensurePictureMappings(productId, householdId, fileNames);
+      return;
+    }
+    if (!this.productPicturesRepository || fileNames.length === 0) return;
+
+    const uniqueNames = [
+      ...new Set(
+        fileNames
+          .map((fn) => (typeof fn === 'string' ? fn.replace(/[^a-zA-Z0-9._-]/g, '') : ''))
+          .filter((fn) => fn.length > 0),
+      ),
+    ];
+    if (uniqueNames.length === 0) return;
+
+    const existing = await this.productPicturesRepository.find({ where: { productId } });
+    const existingSet = new Set(existing.map((e) => e.fileName));
+    const missing = uniqueNames.filter((fn) => !existingSet.has(fn));
+    if (missing.length === 0) return;
+
+    await this.productPicturesRepository.save(
+      missing.map((fileName) =>
+        this.productPicturesRepository!.create({ householdId, productId, fileName }),
+      ),
+    );
+  }
+
+  private async unlinkSyncedPictureIfUnreferenced(
+    fileName: string,
+    excludeProductId: string,
+  ): Promise<void> {
+    if (this.productsService) {
+      await this.productsService.unlinkPictureIfUnreferenced(fileName, excludeProductId);
+      return;
+    }
+
+    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!safeName) return;
+
+    if (this.productPicturesRepository) {
+      const refs = await this.productPicturesRepository.find({ where: { fileName: safeName } });
+      if (refs.some((r) => r.productId !== excludeProductId)) {
+        return;
+      }
+    }
+
+    try {
+      const uploadsDir = resolveUploadsDir();
+      await unlink(join(uploadsDir, 'products', safeName));
+    } catch {
+      // ignore missing file
+    }
   }
 }

@@ -64,6 +64,46 @@
     color: #ef4444;
     border-color: rgba(239, 68, 68, 0.35);
   }
+
+  &.all-met {
+    background-color: rgba(16, 185, 129, 0.2);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.4);
+  }
+}
+
+.diet-plan-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-diet-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary, #cbd5e1);
+
+  &.all-met {
+    background: rgba(16, 185, 129, 0.2);
+    color: #34d399;
+  }
+
+  &.has-over {
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+  }
+}
+
+.chip-ft-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .week-controls {

@@ -7,12 +7,14 @@ import sharp from 'sharp';
 import { DataSource } from 'typeorm';
 import { resolveDatabasePath, resolveUploadsDir as resolveGlobalUploadsDir } from '../load-env.js';
 import {
+  FoodType,
   Household,
   HouseholdMember,
   HouseholdInvitation,
   Location,
   Product,
   ProductGroup,
+  ProductPicture,
   ProductStore,
   QuantityUnit,
   SavedFilter,
@@ -178,14 +180,17 @@ export async function runMigration(cliOpts?: MigrationOptions): Promise<void> {
     database: cambusaDbPath,
     entities: [
       User,
-      Household,
+      FoodType,
+  Household,
       HouseholdMember,
       HouseholdInvitation,
       QuantityUnit,
       ProductGroup,
+      FoodType,
       Location,
       Store,
       Product,
+      ProductPicture,
       ProductStore,
       StockItem,
       ShoppingList,

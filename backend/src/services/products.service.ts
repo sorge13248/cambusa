@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import {
   HouseholdMember,
   Location,
   Product,
+  ProductPicture,
   ProductRating,
   ProductStore,
   StockItem,
@@ -41,7 +42,7 @@ export interface ProductDetailDto extends Product {
 }
 
 @Injectable()
-export class ProductsService {
+export class ProductsService implements OnModuleInit {
   private readonly uploadsDir: string;
 
   constructor(
@@ -67,8 +68,25 @@ export class ProductsService {
     @Optional()
     @InjectRepository(User)
     private readonly usersRepository?: Repository<User>,
+    @Optional()
+    @InjectRepository(ProductPicture)
+    private readonly productPicturesRepository?: Repository<ProductPicture>,
   ) {
     this.uploadsDir = resolveUploadsDir();
+  }
+
+  async onModuleInit(): Promise<void> {
+    if (!this.productPicturesRepository || typeof this.productsRepository.find !== 'function') {
+      return;
+    }
+    const products = await this.productsRepository.find({
+      select: { id: true, householdId: true, pictureFileNames: true },
+    });
+    for (const p of products) {
+      if (Array.isArray(p.pictureFileNames) && p.pictureFileNames.length > 0) {
+        await this.ensurePictureMappings(p.id, p.householdId, p.pictureFileNames);
+      }
+    }
   }
 
   async getProducts(householdId: string, includeInactive = false): Promise<ProductDetailDto[]> {
@@ -215,7 +233,11 @@ export class ProductsService {
       ...data,
       householdId,
     });
-    return this.productsRepository.save(product);
+    const saved = await this.productsRepository.save(product);
+    if (Array.isArray(saved.pictureFileNames) && saved.pictureFileNames.length > 0) {
+      await this.ensurePictureMappings(saved.id, householdId, saved.pictureFileNames);
+    }
+    return saved;
   }
 
   async updateProduct(id: string, householdId: string, data: Partial<Product>): Promise<Product> {
@@ -279,6 +301,9 @@ export class ProductsService {
     if (!product) throw new NotFoundException('Product not found');
 
     await this.productsRepository.delete({ id, householdId });
+    if (this.productPicturesRepository) {
+      await this.productPicturesRepository.delete({ productId: id, householdId });
+    }
     this.mealieService?.clearProductCache(id);
     await this.tombstonesRepository.save(
       this.tombstonesRepository.create({ householdId, entityType: 'product', entityId: id }),
@@ -286,12 +311,7 @@ export class ProductsService {
 
     if (product.pictureFileNames && product.pictureFileNames.length > 0) {
       for (const fileName of product.pictureFileNames) {
-        try {
-          const filePath = join(this.uploadsDir, 'products', fileName);
-          await unlink(filePath);
-        } catch {
-          // ignore missing file
-        }
+        await this.unlinkPictureIfUnreferenced(fileName, id);
       }
     }
   }
@@ -375,6 +395,7 @@ export class ProductsService {
     pictures.push(fileName);
     product.pictureFileNames = pictures;
     await this.productsRepository.save(product);
+    await this.ensurePictureMappings(product.id, householdId, [fileName]);
 
     return fileName;
   }
@@ -420,11 +441,11 @@ export class ProductsService {
     }
     await writeFile(join(productsDir, newFileName), rotatedBuffer);
 
-    try {
-      await unlink(oldPath);
-    } catch {
-      // ignore missing file
+    if (this.productPicturesRepository) {
+      await this.productPicturesRepository.delete({ productId, householdId, fileName: safeName });
+      await this.ensurePictureMappings(product.id, householdId, [newFileName]);
     }
+    await this.unlinkPictureIfUnreferenced(safeName, productId);
 
     pictures[targetIndex] = newFileName;
     product.pictureFileNames = pictures;
@@ -442,12 +463,10 @@ export class ProductsService {
     product.pictureFileNames = pictures;
     await this.productsRepository.save(product);
 
-    try {
-      const filePath = join(this.uploadsDir, 'products', safeName);
-      await unlink(filePath);
-    } catch {
-      // ignore missing file
+    if (this.productPicturesRepository) {
+      await this.productPicturesRepository.delete({ productId, householdId, fileName: safeName });
     }
+    await this.unlinkPictureIfUnreferenced(safeName, productId);
 
     return pictures;
   }
@@ -458,7 +477,76 @@ export class ProductsService {
 
     product.pictureFileNames = pictureFileNames;
     await this.productsRepository.save(product);
+    await this.ensurePictureMappings(product.id, householdId, pictureFileNames);
     return product.pictureFileNames;
+  }
+
+  async ensurePictureMappings(productId: string, householdId: string, fileNames: string[]): Promise<void> {
+    if (!this.productPicturesRepository || !Array.isArray(fileNames) || fileNames.length === 0) {
+      return;
+    }
+
+    const uniqueNames = [
+      ...new Set(
+        fileNames
+          .map((fn) => (typeof fn === 'string' ? fn.replace(/[^a-zA-Z0-9._-]/g, '') : ''))
+          .filter((fn) => fn.length > 0),
+      ),
+    ];
+    if (uniqueNames.length === 0) return;
+
+    const existing = await this.productPicturesRepository.find({ where: { productId } });
+    const existingSet = new Set(existing.map((e) => e.fileName));
+    const missing = uniqueNames.filter((fn) => !existingSet.has(fn));
+    if (missing.length === 0) return;
+
+    await this.productPicturesRepository.save(
+      missing.map((fileName) =>
+        this.productPicturesRepository!.create({
+          householdId,
+          productId,
+          fileName,
+        }),
+      ),
+    );
+  }
+
+  async isPictureReferenced(fileName: string, excludeProductId?: string): Promise<boolean> {
+    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!safeName) return false;
+
+    if (this.productPicturesRepository) {
+      const refs = await this.productPicturesRepository.find({ where: { fileName: safeName } });
+      return excludeProductId ? refs.some((r) => r.productId !== excludeProductId) : refs.length > 0;
+    }
+
+    if (typeof this.productsRepository.find === 'function') {
+      const products = await this.productsRepository.find({ select: { id: true, pictureFileNames: true } });
+      return products.some(
+        (p) =>
+          p.id !== excludeProductId &&
+          Array.isArray(p.pictureFileNames) &&
+          p.pictureFileNames.includes(safeName),
+      );
+    }
+
+    return false;
+  }
+
+  async unlinkPictureIfUnreferenced(fileName: string, excludeProductId?: string): Promise<void> {
+    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!safeName) return;
+
+    if (await this.isPictureReferenced(safeName, excludeProductId)) {
+      return;
+    }
+
+    try {
+      const filePath = join(this.uploadsDir, 'products', safeName);
+      await unlink(filePath);
+    } catch {
+      // ignore missing file
+    }
   }
 
   async getProductRatings(

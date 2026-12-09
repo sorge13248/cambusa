@@ -5,6 +5,7 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { LucidePackage, LucideSparkles, LucideX } from '@lucide/angular';
 import { MissingProduct } from '../../../core/models.js';
 import { ApiService } from '../../../core/api.service.js';
+import { CheckboxComponent } from '../../../shared/components/checkbox/checkbox.component.js';
 
 export interface ShoppingMissingModalData {
   shoppingListId?: string;
@@ -14,7 +15,7 @@ export interface ShoppingMissingModalData {
 @Component({
   selector: 'app-shopping-missing-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucidePackage, LucideSparkles, LucideX],
+  imports: [CommonModule, FormsModule, CheckboxComponent, LucidePackage, LucideSparkles, LucideX],
   templateUrl: './shopping-missing-modal.component.html',
   styleUrl: './shopping-missing-modal.component.scss',
 })

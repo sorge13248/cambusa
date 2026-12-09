@@ -25,6 +25,25 @@
   </div>
 
   <div class="modal-body">
+    @if ((data.recommendedFoodTypes?.length ?? 0) > 0) {
+      <div class="diet-suggestions-banner">
+        <span class="suggestions-label">Suggested for your diet:</span>
+        <div class="suggestions-chips">
+          @for (ft of data.recommendedFoodTypes!; track ft.id) {
+            <button
+              type="button"
+              class="suggestion-ft-chip"
+              (click)="openProductPicker(ft.id)"
+              [title]="'Pick products classified as ' + ft.name"
+            >
+              <span class="ft-dot" [style.background-color]="ft.color"></span>
+              <span>+ {{ ft.name }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+
     @if (foodItems().length === 0) {
       <div class="empty-slot">
         <p>No foods planned for {{ data.mealSlotLabel }} yet.</p>
@@ -63,6 +82,19 @@
                 </div>
 
                 <div class="food-meta">
+                  @if (item.foodType; as ft) {
+                    <span class="slot-ft-badge">
+                      <span class="ft-dot" [style.background-color]="ft.color"></span>
+                      <span>{{ ft.name }}</span>
+                    </span>
+                  }
+
+                  @if (item.consumerLabel; as cLabel) {
+                    <span class="slot-consumer-badge" title="Who eats this item">
+                      For: {{ cLabel }}
+                    </span>
+                  }
+
                   <span class="stock-badge" [class.out-of-stock]="item.aggregatedAmount <= 0">
                     In stock: <strong>{{ item.totalAmount }} {{ item.quName || 'units' }}</strong>
                   </span>

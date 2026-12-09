@@ -75,4 +75,25 @@ describe('SidebarComponent', () => {
     fixture.destroy();
     expect(document.body.classList.contains('has-push-sidebar-right')).toBe(false);
   });
+
+  it('should keep push layout active when switching from one push sidebar to another', () => {
+    const secondFixture = TestBed.createComponent(SidebarComponent);
+    fixture.componentRef.setInput('backdrop', false);
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    expect(document.body.classList.contains('has-push-sidebar-right')).toBe(true);
+
+    // Open second push sidebar while closing the first
+    secondFixture.componentRef.setInput('backdrop', false);
+    secondFixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('open', false);
+    secondFixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(document.body.classList.contains('has-push-sidebar-right')).toBe(true);
+    expect(document.documentElement.style.getPropertyValue('--sidebar-push-right')).toBe('380px');
+
+    secondFixture.destroy();
+    expect(document.body.classList.contains('has-push-sidebar-right')).toBe(false);
+  });
 });

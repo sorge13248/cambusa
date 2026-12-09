@@ -11,8 +11,9 @@ import { ProfileMealieComponent } from './components/profile-mealie/profile-meal
 import { ProfileNotificationsComponent } from './components/profile-notifications/profile-notifications.component.js';
 import { ProfileApiKeysComponent } from './components/profile-api-keys/profile-api-keys.component.js';
 import { ProfileDomainsComponent } from './components/profile-domains/profile-domains.component.js';
+import { ProfileDietPlanComponent } from './components/profile-diet-plan/profile-diet-plan.component.js';
 
-export type ProfileTab = 'account' | 'next' | 'mealie' | 'notifications' | 'apikeys' | 'domains';
+export type ProfileTab = 'account' | 'next' | 'diet' | 'mealie' | 'notifications' | 'apikeys' | 'domains';
 
 @Component({
   selector: 'app-profile',
@@ -26,6 +27,7 @@ export type ProfileTab = 'account' | 'next' | 'mealie' | 'notifications' | 'apik
     ProfileNotificationsComponent,
     ProfileApiKeysComponent,
     ProfileDomainsComponent,
+    ProfileDietPlanComponent,
     LucideAlertTriangle,
     LucideCheck,
   ],
@@ -43,6 +45,7 @@ export class ProfileComponent implements OnInit {
   readonly profileTabs: TabItem<ProfileTab>[] = [
     { id: 'account', label: 'Identity', lucideIcon: 'user' },
     { id: 'next', label: 'Expirations', lucideIcon: 'zap' },
+    { id: 'diet', label: 'Diet Plan', lucideIcon: 'apple' },
     { id: 'mealie', label: 'Mealie', lucideIcon: 'utensils' },
     { id: 'notifications', label: 'Notifications', lucideIcon: 'bell' },
     { id: 'apikeys', label: 'API Keys', lucideIcon: 'key' },

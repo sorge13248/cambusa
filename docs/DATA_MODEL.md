@@ -35,6 +35,12 @@ erDiagram
     Household ||--o{ Product : "owns"
     Household ||--o{ QuantityUnit : "owns"
     Household ||--o{ ProductGroup : "owns"
+    Household ||--o{ FoodType : "owns"
+    Household ||--o{ DietPlan : "tenant scope"
+    User ||--o{ DietPlan : "personal plans"
+    DietPlan ||--o{ DietPlanRule : "defines frequencies"
+    FoodType ||--o{ DietPlanRule : "targeted by"
+    FoodType |o--o{ Product : "classifies"
     Household ||--o{ Location : "owns"
     Household ||--o{ Store : "owns"
     Household ||--o{ StockItem : "inventories"
@@ -45,6 +51,7 @@ erDiagram
     Household ||--o{ SyncTombstone : "tracks deletions"
 
     Product ||--o{ Product : "parent/sub-products"
+    Product ||--o{ ProductPicture : "references photos"
     Product ||--o{ ProductRating : "rated by users"
     User ||--o{ ProductRating : "rates"
     Product ||--o{ ProductStore : "sold at"
@@ -207,6 +214,7 @@ Primary catalog entity supporting infinite recursive parent hierarchies, multi-p
 | `minStockAmount` | REAL | DEFAULT 0 | Minimum desired pantry threshold |
 | `treatOpenedAsOutOfStock` | BOOLEAN | DEFAULT FALSE | Exclude opened packages from stock thresholds |
 | `productGroupId` | VARCHAR | NULLABLE, FK &rarr; `product_groups(id)` ON DELETE SET NULL | Associated product group / category |
+| `foodTypeId` | VARCHAR | NULLABLE, FK &rarr; `food_types(id)` ON DELETE SET NULL | Optional household nutritional food type (inherited by sub-products when NULL) |
 | `defaultLocationId` | VARCHAR | NULLABLE, FK &rarr; `locations(id)` ON DELETE SET NULL | Default storage location |
 | `quStockId` | VARCHAR | NULLABLE, FK &rarr; `quantity_units(id)` ON DELETE SET NULL | Quantity unit for pantry stock |
 | `quPurchaseId` | VARCHAR | NULLABLE, FK &rarr; `quantity_units(id)` ON DELETE SET NULL | Quantity unit for shopping purchase |
@@ -291,6 +299,19 @@ Per-user star rating for a catalog product within a household (`null` for unrate
 | `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
 
 > **Unique & Index Constraints**: Enforces `UNIQUE(productId, userId)` and composite indexes on `(householdId, productId)` and `(householdId, userId)`.
+
+#### `ProductPicture` (`product_pictures`)
+Relational mapping between products and physical WebP photo files stored in `uploads/products/`, decoupling filesystem lifecycle from individual products so duplicated products share a single file copy until the last reference is removed.
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | PRIMARY KEY | Mapping record ID |
+| `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household scope |
+| `productId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `products(id)` ON DELETE CASCADE | Associated product |
+| `fileName` | VARCHAR | INDEX, NOT NULL | Sanitized WebP filename in `uploads/products/` |
+| `createdAt` | DATETIME | NOT NULL | Creation timestamp |
+| `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
+
+> **Unique & Reference-Counting Constraints**: Enforces `UNIQUE(productId, fileName)` and composite index on `(householdId, productId)`. Physical files are deleted from disk only when no `ProductPicture` rows reference `fileName`.
 
 ---
 
@@ -382,7 +403,52 @@ Line items within a shopping list.
 
 ---
 
-### 3.5 Meal Planner Entities
+### 3.5 Meal Planner & Diet Plan Entities
+
+#### `FoodType` (`food_types`)
+Household-scoped nutritional food category catalog (`UNIQUE(householdId, key)`) shared across the household's product catalog and referenced by personal `DietPlanRule` targets.
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | PRIMARY KEY | Food type ID |
+| `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household scope |
+| `key` | VARCHAR(64) | NOT NULL, UNIQUE with `householdId` | Canonical slug identifier (e.g., `vegetables`, `fish_seafood`) |
+| `name` | VARCHAR | NOT NULL | Display name |
+| `color` | VARCHAR(16) | NOT NULL, DEFAULT `'#22c55e'` | Hex color badge for UI chips and progress bars |
+| `sortOrder` | INTEGER | NOT NULL, DEFAULT 0 | Display order |
+| `createdAt` | DATETIME | NOT NULL | Creation timestamp |
+| `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
+
+#### `DietPlan` (`diet_plans`)
+Subjective, per-user diet plan within a household (`(householdId, userId)`), enforcing at most one `isActive = true` plan per user while remaining completely optional.
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | PRIMARY KEY | Diet plan ID |
+| `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household tenant scope |
+| `userId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `users(id)` ON DELETE CASCADE | Owner user ID |
+| `name` | VARCHAR | NOT NULL | Diet plan title |
+| `description` | TEXT | NULLABLE | Summary and lifestyle notes |
+| `templateKey` | VARCHAR | NULLABLE | Standardized template key (e.g., `mediterranean`) |
+| `sourceUrl` | VARCHAR | NULLABLE | Optional scientific or guideline reference URL |
+| `isActive` | BOOLEAN | NOT NULL, DEFAULT FALSE | Whether this plan is active for `userId` in `householdId` |
+| `createdAt` | DATETIME | NOT NULL | Creation timestamp |
+| `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
+
+#### `DietPlanRule` (`diet_plan_rules`)
+Per-user target consumption frequency rule belonging to a `DietPlan` and referencing a household `FoodType`.
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | PRIMARY KEY | Rule ID |
+| `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household tenant scope |
+| `userId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `users(id)` ON DELETE CASCADE | Owner user ID |
+| `dietPlanId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `diet_plans(id)` ON DELETE CASCADE | Parent diet plan |
+| `foodTypeId` | VARCHAR | NOT NULL, FK &rarr; `food_types(id)` ON DELETE CASCADE | Target household food type |
+| `period` | VARCHAR(16) | NOT NULL | Evaluation window (`day`, `week`, or `month`) |
+| `minCount` | INTEGER | NULLABLE | Minimum recommended servings in `period` |
+| `maxCount` | INTEGER | NULLABLE | Maximum recommended servings in `period` |
+| `notes` | TEXT | NULLABLE | Nutritional guidance notes |
+| `sortOrder` | INTEGER | NOT NULL, DEFAULT 0 | Display order within the plan |
+| `createdAt` | DATETIME | NOT NULL | Creation timestamp |
+| `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
 
 #### `MealPlanEntry` (`meal_plan_entries`)
 Scheduled food entry for a specific calendar date and meal slot within a household.
@@ -394,6 +460,7 @@ Scheduled food entry for a specific calendar date and meal slot within a househo
 | `mealSlot` | VARCHAR(32) | INDEX, NOT NULL | Meal slot (`breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`) |
 | `productId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `products(id)` ON DELETE CASCADE | Planned product |
 | `userId` | VARCHAR | NULLABLE, FK &rarr; `users(id)` ON DELETE SET NULL | Household member who added the entry |
+| `consumerUserIds` | TEXT (JSON) | NULLABLE, DEFAULT NULL | Optional JSON array of member `userId`s eating this entry (`NULL` = shared by everyone in household) |
 | `sortOrder` | INTEGER | NOT NULL, DEFAULT 0 | Display order within the slot |
 | `createdAt` | DATETIME | NOT NULL | Creation timestamp |
 | `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
@@ -408,6 +475,7 @@ Records deletions to reconcile state with disconnected offline clients.
 | :--- | :--- | :--- | :--- |
 | `id` | UUID | PRIMARY KEY | Tombstone ID |
 | `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household scope |
-| `entityType` | VARCHAR | NOT NULL | Entity name (`product`, `stock_item`, `shopping_item`, `shopping_list`, `meal_plan_entry`, `store`) |
+| `userId` | VARCHAR | INDEX, NULLABLE, DEFAULT NULL | Optional owner user ID for per-user entity deletions (`diet_plan`, `diet_plan_rule`); `NULL` for household-wide deletions |
+| `entityType` | VARCHAR | NOT NULL | Entity name (`product`, `stock_item`, `shopping_item`, `shopping_list`, `meal_plan_entry`, `food_type`, `diet_plan`, `diet_plan_rule`, `store`) |
 | `entityId` | VARCHAR | NOT NULL | ID of deleted entity |
 | `deletedAt` | DATETIME | INDEX, NOT NULL | Timestamp of deletion |

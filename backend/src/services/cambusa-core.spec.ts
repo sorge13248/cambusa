@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { DataSource } from 'typeorm';
 import {
+  FoodType,
   Household,
   HouseholdMember,
   HouseholdInvitation,
@@ -44,11 +45,13 @@ describe('Cambusa Core Business Logic & Invariants', () => {
       database: ':memory:',
       entities: [
         User,
-        Household,
+        FoodType,
+  Household,
         HouseholdMember,
         HouseholdInvitation,
         QuantityUnit,
         ProductGroup,
+        FoodType,
         Location,
         Store,
         Aisle,

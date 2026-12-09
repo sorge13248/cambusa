@@ -1,6 +1,9 @@
 import { Injectable } from '@angular/core';
 import { compareByName, compareByNumericOrder } from './sorting.utils.js';
 import {
+  DietPlan,
+  DietPlanRule,
+  FoodType,
   Location,
   MealPlanEntry,
   NextResponseDto,
@@ -26,6 +29,8 @@ export interface SyncQueueItem {
     | 'shopping_item'
     | 'shopping_list'
     | 'meal_plan_entry'
+    | 'diet_plan'
+    | 'diet_plan_rule'
     | 'catalog'
     | 'picture_rotation';
   action: 'create' | 'update' | 'delete' | 'reorder';
@@ -34,7 +39,7 @@ export interface SyncQueueItem {
 }
 
 const DB_NAME = 'cambusa_offline_v1';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 const STORE_PRODUCTS = 'products';
 const STORE_PRODUCT_RATINGS = 'product_ratings';
@@ -43,6 +48,8 @@ const STORE_STOCK_HISTORY = 'stock_history';
 const STORE_SHOPPING = 'shopping_items';
 const STORE_SHOPPING_LISTS = 'shopping_lists';
 const STORE_MEAL_PLAN = 'meal_plan_entries';
+const STORE_DIET_PLANS = 'diet_plans';
+const STORE_DIET_PLAN_RULES = 'diet_plan_rules';
 const STORE_QUEUE = 'sync_queue';
 const STORE_META = 'meta';
 
@@ -57,6 +64,8 @@ export class OfflineStorageService {
     shopping: new Map<string, ShoppingListItem>(),
     shoppingLists: new Map<string, ShoppingList>(),
     mealPlanEntries: new Map<string, MealPlanEntry>(),
+    dietPlans: new Map<string, DietPlan>(),
+    dietPlanRules: new Map<string, DietPlanRule>(),
     catalogs: new Map<
       string,
       {
@@ -65,6 +74,7 @@ export class OfflineStorageService {
         locations: Location[];
         stores: Store[];
         customFields?: ProductCustomField[];
+        foodTypes?: FoodType[];
       }
     >(),
     dashboard: new Map<string, NextResponseDto>(),
@@ -102,6 +112,12 @@ export class OfflineStorageService {
             }
             if (!db.objectStoreNames.contains(STORE_MEAL_PLAN)) {
               db.createObjectStore(STORE_MEAL_PLAN, { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains(STORE_DIET_PLANS)) {
+              db.createObjectStore(STORE_DIET_PLANS, { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains(STORE_DIET_PLAN_RULES)) {
+              db.createObjectStore(STORE_DIET_PLAN_RULES, { keyPath: 'id' });
             }
             if (!db.objectStoreNames.contains(STORE_QUEUE)) {
               db.createObjectStore(STORE_QUEUE, { keyPath: 'id' });
@@ -603,6 +619,7 @@ export class OfflineStorageService {
     locations: Location[];
     stores: Store[];
     customFields: ProductCustomField[];
+    foodTypes: FoodType[];
   }> {
     const key = householdId ? `catalogs_${householdId}` : 'catalogs_default';
     const cached = await this.getMeta(key);
@@ -613,6 +630,7 @@ export class OfflineStorageService {
         locations: [...(cached.locations || [])].sort(compareByName),
         stores: [...(cached.stores || [])].sort(compareByName),
         customFields: [...(cached.customFields || [])].sort(compareByNumericOrder),
+        foodTypes: [...(cached.foodTypes || [])].sort(compareByNumericOrder),
       };
     }
     const mem = this.memoryStore.catalogs.get(key);
@@ -623,6 +641,7 @@ export class OfflineStorageService {
         locations: [...mem.locations].sort(compareByName),
         stores: [...mem.stores].sort(compareByName),
         customFields: [...(mem.customFields || [])].sort(compareByNumericOrder),
+        foodTypes: [...(mem.foodTypes || [])].sort(compareByNumericOrder),
       };
     }
     return {
@@ -631,6 +650,7 @@ export class OfflineStorageService {
       locations: [],
       stores: [],
       customFields: [],
+      foodTypes: [],
     };
   }
 
@@ -662,6 +682,7 @@ export class OfflineStorageService {
       locations?: Location[];
       stores?: Store[];
       customFields?: ProductCustomField[];
+      foodTypes?: FoodType[];
     },
     options?: { replace?: boolean },
   ): Promise<void> {
@@ -681,12 +702,26 @@ export class OfflineStorageService {
       }
       return Array.from(map.values()).sort(compareByNumericOrder);
     })();
+    const mergedFoodTypes = (() => {
+      const incoming = catalogs.foodTypes;
+      if (!incoming) return [...existing.foodTypes].sort(compareByNumericOrder);
+      if (replace) return [...incoming].sort(compareByNumericOrder);
+      if (incoming.length === 0) return [...existing.foodTypes].sort(compareByNumericOrder);
+      const map = new Map<string, FoodType>();
+      for (const item of existing.foodTypes) map.set(item.id, item);
+      for (const item of incoming) {
+        const prev = map.get(item.id);
+        map.set(item.id, prev ? { ...prev, ...item } : item);
+      }
+      return Array.from(map.values()).sort(compareByNumericOrder);
+    })();
     const merged = {
       units: this.mergeCatalogList(existing.units, catalogs.units, replace),
       groups: this.mergeCatalogList(existing.groups, catalogs.groups, replace),
       locations: this.mergeCatalogList(existing.locations, catalogs.locations, replace),
       stores: this.mergeCatalogList(existing.stores, catalogs.stores, replace),
       customFields: mergedCustomFields,
+      foodTypes: mergedFoodTypes,
     };
     this.memoryStore.catalogs.set(key, merged);
     await this.setMeta(key, merged);
@@ -706,6 +741,12 @@ export class OfflineStorageService {
       await this.saveCatalogs(
         householdId,
         { customFields: cat.customFields.filter((f) => f.id !== id) },
+        { replace: true },
+      );
+    } else if (entityType === 'food_type') {
+      await this.saveCatalogs(
+        householdId,
+        { foodTypes: cat.foodTypes.filter((ft) => ft.id !== id) },
         { replace: true },
       );
     }
@@ -814,6 +855,8 @@ export class OfflineStorageService {
     this.memoryStore.shopping.clear();
     this.memoryStore.shoppingLists.clear();
     this.memoryStore.mealPlanEntries.clear();
+    this.memoryStore.dietPlans.clear();
+    this.memoryStore.dietPlanRules.clear();
     this.memoryStore.catalogs.clear();
     this.memoryStore.dashboard.clear();
     this.memoryStore.queue = [];
@@ -831,6 +874,8 @@ export class OfflineStorageService {
         STORE_SHOPPING,
         STORE_SHOPPING_LISTS,
         STORE_MEAL_PLAN,
+        STORE_DIET_PLANS,
+        STORE_DIET_PLAN_RULES,
         STORE_QUEUE,
         STORE_META,
       ];
@@ -1035,6 +1080,153 @@ export class OfflineStorageService {
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_MEAL_PLAN, 'readwrite');
       tx.objectStore(STORE_MEAL_PLAN).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  // Per-User Diet Plans & Rules
+  async getDietPlans(householdId?: string, userId?: string): Promise<DietPlan[]> {
+    const db = await this.getDB();
+    const filterFn = (p: DietPlan) =>
+      (!householdId || p.householdId === householdId) && (!userId || p.userId === userId);
+
+    if (!db) {
+      return Array.from(this.memoryStore.dietPlans.values()).filter(filterFn);
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLANS, 'readonly');
+      const req = tx.objectStore(STORE_DIET_PLANS).getAll();
+      req.onsuccess = () => {
+        const list: DietPlan[] = req.result || [];
+        resolve(list.filter(filterFn));
+      };
+      req.onerror = () => resolve([]);
+    });
+  }
+
+  async putDietPlan(plan: DietPlan): Promise<void> {
+    const db = await this.getDB();
+    if (!db) {
+      this.memoryStore.dietPlans.set(plan.id, plan);
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLANS, 'readwrite');
+      tx.objectStore(STORE_DIET_PLANS).put(plan);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async saveDietPlans(plans: DietPlan[]): Promise<void> {
+    if (plans.length === 0) return;
+    const db = await this.getDB();
+    if (!db) {
+      for (const p of plans) {
+        this.memoryStore.dietPlans.set(p.id, p);
+      }
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLANS, 'readwrite');
+      const store = tx.objectStore(STORE_DIET_PLANS);
+      for (const p of plans) {
+        store.put(p);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async deleteDietPlan(id: string): Promise<void> {
+    const db = await this.getDB();
+    if (!db) {
+      this.memoryStore.dietPlans.delete(id);
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLANS, 'readwrite');
+      tx.objectStore(STORE_DIET_PLANS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async getDietPlanRules(householdId?: string, userId?: string, dietPlanId?: string): Promise<DietPlanRule[]> {
+    const db = await this.getDB();
+    const filterFn = (r: DietPlanRule) =>
+      (!householdId || r.householdId === householdId) &&
+      (!userId || r.userId === userId) &&
+      (!dietPlanId || r.dietPlanId === dietPlanId);
+
+    if (!db) {
+      return Array.from(this.memoryStore.dietPlanRules.values())
+        .filter(filterFn)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLAN_RULES, 'readonly');
+      const req = tx.objectStore(STORE_DIET_PLAN_RULES).getAll();
+      req.onsuccess = () => {
+        const list: DietPlanRule[] = req.result || [];
+        resolve(list.filter(filterFn).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
+      };
+      req.onerror = () => resolve([]);
+    });
+  }
+
+  async putDietPlanRule(rule: DietPlanRule): Promise<void> {
+    const db = await this.getDB();
+    if (!db) {
+      this.memoryStore.dietPlanRules.set(rule.id, rule);
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLAN_RULES, 'readwrite');
+      tx.objectStore(STORE_DIET_PLAN_RULES).put(rule);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async saveDietPlanRules(rules: DietPlanRule[]): Promise<void> {
+    if (rules.length === 0) return;
+    const db = await this.getDB();
+    if (!db) {
+      for (const r of rules) {
+        this.memoryStore.dietPlanRules.set(r.id, r);
+      }
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLAN_RULES, 'readwrite');
+      const store = tx.objectStore(STORE_DIET_PLAN_RULES);
+      for (const r of rules) {
+        store.put(r);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async deleteDietPlanRule(id: string): Promise<void> {
+    const db = await this.getDB();
+    if (!db) {
+      this.memoryStore.dietPlanRules.delete(id);
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_DIET_PLAN_RULES, 'readwrite');
+      tx.objectStore(STORE_DIET_PLAN_RULES).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });

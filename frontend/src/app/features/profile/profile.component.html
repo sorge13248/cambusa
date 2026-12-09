@@ -50,6 +50,12 @@
         ></app-profile-expirations>
       }
 
+      @if (activeTab() === 'diet') {
+        <app-profile-diet-plan
+          (toast)="showToast($event.type, $event.message)"
+        ></app-profile-diet-plan>
+      }
+
       @if (activeTab() === 'mealie') {
         <app-profile-mealie
           [settings]="profileData()?.settings"

@@ -1,0 +1,72 @@
+<div class="food-types-tab-container">
+  <section class="info-bar">
+    <div>
+      <h4>Household Food Types Catalog</h4>
+      <p>
+        Food Types are shared across your household's product catalog so once a product is classified, every household
+        member's personal Diet Plan benefits automatically.
+      </p>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" (click)="loadStandardPresets.emit()">
+      <svg lucideSparkles [size]="14"></svg>
+      <span>Load Standard Pyramid Types</span>
+    </button>
+  </section>
+
+  <section class="add-ft-box">
+    <input
+      type="text"
+      class="form-input flex-grow"
+      [(ngModel)]="newName"
+      (keydown.enter)="submitNewFoodType()"
+      placeholder="New food type name (e.g., Fermented Foods, Hydration)..."
+    />
+    <input type="color" class="color-picker" [(ngModel)]="newColor" aria-label="Food type color" />
+    <button type="button" class="btn btn-primary btn-sm" [disabled]="!newName.trim()" (click)="submitNewFoodType()">
+      <svg lucidePlus [size]="14"></svg>
+      <span>Add Type</span>
+    </button>
+  </section>
+
+  @if (foodTypes().length === 0) {
+    <div class="empty-ft-state">
+      <p>No Food Types exist in this household yet. Click <strong>Load Standard Pyramid Types</strong> or add one above.</p>
+    </div>
+  } @else {
+    <div class="ft-list">
+      @for (ft of foodTypes(); track ft.id) {
+        <div class="ft-row">
+          @if (editingId() === ft.id) {
+            <div class="ft-edit-inline">
+              <input type="color" class="color-picker" [(ngModel)]="editColor" />
+              <input type="text" class="form-input flex-grow" [(ngModel)]="editName" />
+              <button type="button" class="btn btn-primary btn-sm" (click)="saveEdit(ft.id)">
+                <svg lucideCheck [size]="13"></svg>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="editingId.set(null)">Cancel</button>
+            </div>
+          } @else {
+            <div class="ft-info">
+              <span class="ft-color-swatch" [style.background-color]="ft.color"></span>
+              <span class="ft-name">{{ ft.name }}</span>
+              <span class="ft-count">{{ productCountByFoodType().get(ft.id) || 0 }} products</span>
+            </div>
+            <div class="ft-actions">
+              <button type="button" class="btn btn-secondary btn-sm" (click)="startEdit(ft)" title="Edit food type">
+                <svg lucidePencil [size]="13"></svg>
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm btn-danger-icon"
+                (click)="foodTypeDeleted.emit(ft.id)"
+                title="Delete food type"
+              >
+                <svg lucideTrash2 [size]="13"></svg>
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>
