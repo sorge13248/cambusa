@@ -1,0 +1,28 @@
+<label class="cambusa-checkbox" [class.is-disabled]="isDisabled()">
+  <span class="checkbox-control">
+    <input
+      type="checkbox"
+      class="checkbox-native"
+      [attr.id]="inputId() || null"
+      [attr.aria-label]="ariaLabel() || null"
+      [checked]="checked()"
+      [disabled]="isDisabled()"
+      (change)="onNativeChange($event)"
+    />
+    <span class="checkbox-box" [class.is-checked]="checked()" aria-hidden="true">
+      @if (checked()) {
+        <svg lucideCheck [size]="12" [strokeWidth]="3"></svg>
+      }
+    </span>
+  </span>
+
+  <span class="checkbox-content">
+    @if (label()) {
+      <span class="checkbox-label">{{ label() }}</span>
+    }
+    @if (hint()) {
+      <span class="checkbox-hint">{{ hint() }}</span>
+    }
+    <ng-content></ng-content>
+  </span>
+</label>

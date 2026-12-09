@@ -8,6 +8,39 @@
     <div class="header-actions">
       <button
         type="button"
+        class="btn btn-secondary btn-sm diet-plan-btn"
+        (click)="openDietPlanModal()"
+        title="Configure your personal Diet Plan and Food Types"
+      >
+        <svg lucideSlidersHorizontal [size]="15"></svg>
+        <span>My Diet Plan</span>
+      </button>
+
+      @if (activeDietPlan(); as plan) {
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm alerts-toggle-btn diet-toggle-btn"
+          [class.active]="isDietSidebarOpen()"
+          (click)="toggleDietSidebar()"
+          [attr.aria-expanded]="isDietSidebarOpen()"
+          [title]="'Toggle Diet Progress sidebar (' + plan.name + ')'"
+        >
+          <svg lucideApple [size]="16"></svg>
+          <span>Diet Progress</span>
+          @if (dietProgressOverview().total > 0) {
+            <span
+              class="alerts-badge diet-progress-badge"
+              [class.has-expired]="dietProgressOverview().hasOver"
+              [class.all-met]="!dietProgressOverview().hasOver && dietProgressOverview().met === dietProgressOverview().total"
+            >
+              {{ dietProgressOverview().met }}/{{ dietProgressOverview().total }}
+            </span>
+          }
+        </button>
+      }
+
+      <button
+        type="button"
         class="btn btn-secondary btn-sm alerts-toggle-btn"
         [class.active]="isAlertsSidebarOpen()"
         (click)="toggleAlertsSidebar()"
@@ -83,6 +116,16 @@
           >
             <span class="day-name">{{ day.dayName }}</span>
             <span class="day-date">{{ day.dateShort }}</span>
+            @if (weekDailyBalances().get(day.date); as dayBal) {
+              <span
+                class="day-diet-pill"
+                [class.all-met]="dayBal.overDailyRules === 0 && dayBal.metDailyRules === dayBal.totalDailyRules"
+                [class.has-over]="dayBal.overDailyRules > 0"
+                [title]="'Daily diet targets met: ' + dayBal.metDailyRules + ' of ' + dayBal.totalDailyRules"
+              >
+                {{ dayBal.metDailyRules }}/{{ dayBal.totalDailyRules }}
+              </span>
+            }
           </div>
         }
 
@@ -160,6 +203,13 @@
                           }
                         </span>
                       }
+                      @if (item.foodType; as ft) {
+                        <span
+                          class="chip-ft-dot"
+                          [style.background-color]="ft.color"
+                          [title]="ft.name"
+                        ></span>
+                      }
                       <span class="chip-name">{{ item.productName }}</span>
                     </div>
                   }
@@ -191,6 +241,25 @@
       (dragEnded)="onAlertDragEnded()"
       (itemSelected)="openAlertProductActionModal($event)"
     ></app-expiration-alerts>
+  </app-sidebar>
+
+  <app-sidebar
+    [open]="isDietSidebarOpen()"
+    [backdrop]="false"
+    title="Personal Diet Progress"
+    (closed)="closeDietSidebar()"
+  >
+    <svg sidebar-header-icon lucideApple [size]="16"></svg>
+    <app-diet-progress-sidebar
+      [activePlan]="activeDietPlan()"
+      [rules]="dietPlanRules()"
+      [foodTypes]="foodTypes()"
+      [products]="products()"
+      [entries]="entries()"
+      [weekDays]="weekDays()"
+      [currentUserId]="currentUserId()"
+      (configurePlanClicked)="openDietPlanModal('rules')"
+    ></app-diet-progress-sidebar>
   </app-sidebar>
 </div>
 

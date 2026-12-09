@@ -3,6 +3,7 @@ import { Component, effect, inject, input, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { LucideAlertTriangle, LucideBell, LucideCalendar, LucideCheck, LucideMail } from '@lucide/angular';
 import { ApiService } from '../../../../core/api.service.js';
+import { CheckboxComponent } from '../../../../shared/components/checkbox/checkbox.component.js';
 import {
   MEAL_SLOTS,
   MealPlanEmailSettingsMap,
@@ -25,7 +26,7 @@ function createDefaultMealSlotSettings(): MealPlanEmailSettingsMap {
 @Component({
   selector: 'app-profile-notifications',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAlertTriangle, LucideBell, LucideCalendar, LucideCheck, LucideMail],
+  imports: [CommonModule, FormsModule, CheckboxComponent, LucideAlertTriangle, LucideBell, LucideCalendar, LucideCheck, LucideMail],
   templateUrl: './profile-notifications.component.html',
   styleUrl: './profile-notifications.component.scss',
 })

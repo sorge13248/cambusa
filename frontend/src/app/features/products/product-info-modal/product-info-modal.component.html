@@ -1,6 +1,6 @@
 @if (mode() === 'edit') {
   <app-product-detail-view
-    [data]="modalData()"
+    [data]="editorData()"
     (saved)="onSaved($event)"
     (cancelled)="onEditCancelled()"
   />
@@ -9,25 +9,6 @@
     <!-- Top Bar -->
     <div class="info-topbar">
       <div class="topbar-badges">
-        @if (parentProductName(); as parentName) {
-          <span class="meta-pill meta-pill-parent" title="Parent product">
-            <svg lucideFolderTree [size]="13"></svg>
-            <span>{{ parentName }}</span>
-            <svg lucideChevronRight [size]="12" class="breadcrumb-sep"></svg>
-          </span>
-        }
-        @if (productGroupName(); as groupName) {
-          <button
-            type="button"
-            class="meta-pill meta-pill-group meta-pill-link"
-            (click)="navigateToGroupPantry()"
-            [title]="'View ' + groupName + ' in Pantry'"
-            [attr.aria-label]="'Filter Pantry by ' + groupName"
-          >
-            <svg lucideLayers [size]="13"></svg>
-            <span>{{ groupName }}</span>
-          </button>
-        }
         @if (product()?.cannotBeFrozen) {
           <span class="meta-pill meta-pill-warn">
             <svg lucideSnowflake [size]="13"></svg>
@@ -43,15 +24,56 @@
       </div>
 
       <div class="topbar-actions">
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm topbar-btn btn-relations"
+          (click)="openRelationsModal()"
+          title="Product relations"
+          aria-label="Product relations"
+        >
+          <svg lucideNetwork [size]="14"></svg>
+          <span>Relations</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm topbar-btn btn-stock"
+          (click)="openStockModal()"
+          title="Product stock"
+          aria-label="Product stock"
+        >
+          <svg lucidePackage [size]="14"></svg>
+          <span>Stock</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm topbar-btn btn-history"
+          (click)="openHistoryModal()"
+          title="Product history"
+          aria-label="Product history"
+        >
+          <svg lucideHistory [size]="14"></svg>
+          <span>History</span>
+        </button>
         @if (product()) {
           <button
             type="button"
-            class="btn btn-secondary btn-sm topbar-icon-btn btn-add-to-shopping"
+            class="btn btn-secondary btn-sm topbar-btn btn-add-to-shopping"
             (click)="openAddToShoppingList()"
             title="Add to shopping list"
             aria-label="Add to shopping list"
           >
             <svg lucideShoppingCart [size]="14"></svg>
+            <span>Add to shopping list</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm topbar-btn btn-duplicate-product"
+            (click)="duplicateProduct()"
+            title="Duplicate product"
+            aria-label="Duplicate product"
+          >
+            <svg lucideCopy [size]="14"></svg>
+            <span>Duplicate</span>
           </button>
         }
         <button
@@ -135,6 +157,69 @@
                   <span class="rating-status-error">{{ status }}</span>
                 }
               </div>
+            </div>
+
+            @if (foodTypes().length > 0) {
+              <div class="food-type-inline-box">
+                <div class="food-type-inline-meta">
+                  <span class="rating-label">Food Type</span>
+                  @if (effectiveFoodType(); as eff) {
+                    <span class="food-type-color-dot" [style.background-color]="eff.foodType.color"></span>
+                    @if (eff.inheritedFromProduct) {
+                      <span class="food-type-inherited-tag" [title]="'Inherited from ' + eff.inheritedFromProduct.name">
+                        Inherited ({{ eff.inheritedFromProduct.name }})
+                      </span>
+                    }
+                  }
+                </div>
+                <select
+                  class="food-type-inline-select"
+                  aria-label="Food Type"
+                  [ngModel]="product()?.foodTypeId ?? null"
+                  (ngModelChange)="onFoodTypeChange($event)"
+                >
+                  <option [ngValue]="null">
+                    @if (effectiveFoodType()?.inheritedFromProduct; as inhParent) {
+                      Inherited: {{ effectiveFoodType()!.foodType.name }} ({{ inhParent.name }})
+                    } @else {
+                      None (Unclassified)
+                    }
+                  </option>
+                  @for (ft of foodTypes(); track ft.id) {
+                    <option [ngValue]="ft.id">{{ ft.name }}</option>
+                  }
+                </select>
+              </div>
+            }
+          }
+
+          @if (parentProductName() || productGroupName() || effectiveFoodType()) {
+            <div class="hero-meta-pills">
+              @if (parentProductName(); as parentName) {
+                <span class="meta-pill meta-pill-parent" title="Parent product">
+                  <svg lucideFolderTree [size]="13"></svg>
+                  <span>{{ parentName }}</span>
+                  <svg lucideChevronRight [size]="12" class="breadcrumb-sep"></svg>
+                </span>
+              }
+              @if (productGroupName(); as groupName) {
+                <button
+                  type="button"
+                  class="meta-pill meta-pill-group meta-pill-link"
+                  (click)="navigateToGroupPantry()"
+                  [title]="'View ' + groupName + ' in Pantry'"
+                  [attr.aria-label]="'Filter Pantry by ' + groupName"
+                >
+                  <svg lucideLayers [size]="13"></svg>
+                  <span>{{ groupName }}</span>
+                </button>
+              }
+              @if (effectiveFoodType(); as eff) {
+                <span class="meta-pill meta-pill-food-type" [title]="eff.inheritedFromProduct ? 'Inherited from ' + eff.inheritedFromProduct.name : 'Household Food Type'">
+                  <span class="food-type-color-dot" [style.background-color]="eff.foodType.color"></span>
+                  <span>{{ eff.foodType.name }}</span>
+                </span>
+              }
             </div>
           }
         </div>
@@ -451,29 +536,5 @@
       }
     </div>
 
-    <!-- Footer -->
-    <div class="info-footer">
-      <div class="footer-actions-left">
-        <button type="button" class="btn btn-secondary btn-relations" (click)="openRelationsModal()">
-          <svg lucideNetwork [size]="14"></svg>
-          <span>Relations</span>
-        </button>
-        <button type="button" class="btn btn-secondary btn-stock" (click)="openStockModal()">
-          <svg lucidePackage [size]="14"></svg>
-          <span>Stock</span>
-        </button>
-        <button type="button" class="btn btn-secondary btn-history" (click)="openHistoryModal()">
-          <svg lucideHistory [size]="14"></svg>
-          <span>History</span>
-        </button>
-      </div>
-      <div class="footer-actions-right">
-        <button type="button" class="btn btn-secondary" (click)="switchToEdit()">
-          <svg lucidePencil [size]="14"></svg>
-          <span>Edit Product</span>
-        </button>
-        <button type="button" class="btn btn-primary" (click)="close()">Close</button>
-      </div>
-    </div>
   </div>
 }

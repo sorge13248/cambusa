@@ -225,6 +225,7 @@ export interface Product {
   minStockAmount: number;
   treatOpenedAsOutOfStock: boolean;
   productGroupId: string | null;
+  foodTypeId?: string | null;
   defaultLocationId: string | null;
   quStockId: string | null;
   quPurchaseId: string | null;
@@ -488,7 +489,74 @@ export interface MealPlanEntry {
   mealSlot: MealSlot;
   productId: string;
   userId: string | null;
+  consumerUserIds?: string[] | null;
   sortOrder: number;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export type DietRulePeriod = 'day' | 'week' | 'month';
+
+export interface FoodType {
+  id: string;
+  householdId: string;
+  key: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DietPlan {
+  id: string;
+  householdId: string;
+  userId: string;
+  name: string;
+  description: string | null;
+  templateKey: string | null;
+  sourceUrl: string | null;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DietPlanRule {
+  id: string;
+  householdId: string;
+  userId: string;
+  dietPlanId: string;
+  foodTypeId: string;
+  period: DietRulePeriod;
+  minCount: number | null;
+  maxCount: number | null;
+  notes: string | null;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DietPlanJsonFoodTypeV1 {
+  key: string;
+  name: string;
+  color: string;
+}
+
+export interface DietPlanJsonRuleV1 {
+  foodTypeKey: string;
+  period: DietRulePeriod;
+  minCount: number | null;
+  maxCount: number | null;
+  notes?: string | null;
+}
+
+export interface DietPlanJsonV1 {
+  $schema?: string;
+  schemaVersion: 1;
+  name: string;
+  description?: string | null;
+  templateKey?: string | null;
+  sourceUrl?: string | null;
+  foodTypes: DietPlanJsonFoodTypeV1[];
+  rules: DietPlanJsonRuleV1[];
 }

@@ -79,34 +79,51 @@
         </select>
       </div>
 
+      @if (foodTypes().length > 0) {
+        <div class="form-group">
+          <label for="productFoodTypeSelect">Food Type (Diet Plan Category)</label>
+          <select id="productFoodTypeSelect" [(ngModel)]="formProduct.foodTypeId">
+            <option [ngValue]="null">
+              @if (inheritedFoodType(); as inh) {
+                None (Inherits "{{ inh.foodType.name }}" from {{ inh.parentName }})
+              } @else {
+                None (Optional)
+              }
+            </option>
+            @for (ft of foodTypes(); track ft.id) {
+              <option [ngValue]="ft.id">{{ ft.name }}</option>
+            }
+          </select>
+          <span class="field-hint">
+            Optional household nutritional classification used by personal Diet Plans in the Meal Planner.
+          </span>
+        </div>
+      }
+
       <div class="checkbox-row mt-2">
-        <input
-          type="checkbox"
-          id="cannotBeFrozen"
+        <app-checkbox
+          inputId="cannotBeFrozen"
           [(ngModel)]="formProduct.cannotBeFrozen"
           (ngModelChange)="onCannotBeFrozenChange($event)"
-        />
-        <label for="cannotBeFrozen">
+        >
           <strong>Cannot be frozen</strong>
           <span class="field-hint d-block">
             When enabled, transfers of this item to freezer locations are prevented with a safety violation warning.
           </span>
-        </label>
+        </app-checkbox>
       </div>
 
       <div class="checkbox-row mt-2">
-        <input
-          type="checkbox"
-          id="isProductInactive"
+        <app-checkbox
+          inputId="isProductInactive"
           [checked]="formProduct.active === false"
-          (change)="formProduct.active = !$any($event.target).checked"
-        />
-        <label for="isProductInactive">
+          (changed)="formProduct.active = !$event"
+        >
           <strong>Inactive product (archived)</strong>
           <span class="field-hint d-block">
             When checked, the product is deactivated and hidden from standard catalog and shopping lists.
           </span>
-        </label>
+        </app-checkbox>
       </div>
     </app-collapsible-section>
 
@@ -210,18 +227,15 @@
       </div>
 
       <div class="checkbox-row mb-3">
-        <input
-          type="checkbox"
-          id="moveOnOpen"
+        <app-checkbox
+          inputId="moveOnOpen"
           [(ngModel)]="formProduct.moveOnOpen"
-         
-        />
-        <label for="moveOnOpen">
+        >
           <strong>Move on Open</strong>
           <span class="field-hint d-block">
             Automatically relocate items to the "Open Location" whenever opened in the pantry.
           </span>
-        </label>
+        </app-checkbox>
       </div>
 
       <div class="form-group">
@@ -361,18 +375,15 @@
       </div>
 
       <div class="checkbox-row">
-        <input
-          type="checkbox"
-          id="treatOpenedAsOutOfStock"
+        <app-checkbox
+          inputId="treatOpenedAsOutOfStock"
           [(ngModel)]="formProduct.treatOpenedAsOutOfStock"
-         
-        />
-        <label for="treatOpenedAsOutOfStock">
+        >
           <strong>Treat opened items as out of stock</strong>
           <span class="field-hint d-block">
             Opened items will not count towards minimum stock, triggering purchase reminders immediately.
           </span>
-        </label>
+        </app-checkbox>
       </div>
     </app-collapsible-section>
 
@@ -595,18 +606,16 @@
           <div class="form-group">
             @if (field.type === 'boolean') {
               <div class="checkbox-row">
-                <input
-                  type="checkbox"
-                  [id]="'custom-field-' + field.id"
+                <app-checkbox
+                  [inputId]="'custom-field-' + field.id"
                   [checked]="!!customFieldValues[field.id]"
-                  (change)="customFieldValues[field.id] = $any($event.target).checked"
-                />
-                <label [for]="'custom-field-' + field.id">
+                  (changed)="customFieldValues[field.id] = $event"
+                >
                   <strong>{{ field.name }}</strong>
                   @if (field.description) {
                     <span class="field-hint d-block">{{ field.description }}</span>
                   }
-                </label>
+                </app-checkbox>
               </div>
             } @else {
               <label [for]="'custom-field-' + field.id">{{ field.name }}</label>

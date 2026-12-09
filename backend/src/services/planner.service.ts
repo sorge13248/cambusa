@@ -26,12 +26,20 @@ export class PlannerService {
   async createEntry(
     householdId: string,
     userId: string | null,
-    data: { id?: string; date: string; mealSlot: MealSlot; productId: string; sortOrder?: number },
+    data: {
+      id?: string;
+      date: string;
+      mealSlot: MealSlot;
+      productId: string;
+      sortOrder?: number;
+      consumerUserIds?: string[] | null;
+    },
   ): Promise<MealPlanEntry> {
     const entry = this.mealPlanRepository.create({
       ...(data.id ? { id: data.id } : {}),
       householdId,
       userId,
+      consumerUserIds: data.consumerUserIds ?? null,
       date: data.date,
       mealSlot: data.mealSlot,
       productId: data.productId,

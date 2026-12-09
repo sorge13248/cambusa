@@ -742,15 +742,13 @@
               />
             }
             @case ('boolean') {
-              <label class="cf-checkbox-row" for="cfDefaultBoolInput">
-                <input
-                  id="cfDefaultBoolInput"
-                  type="checkbox"
-                  [ngModel]="customFieldDefaultBool()"
-                  (ngModelChange)="customFieldDefaultBool.set($event)"
-                />
-                <span>Checked by default</span>
-              </label>
+              <app-checkbox
+                class="cf-checkbox-row"
+                inputId="cfDefaultBoolInput"
+                label="Checked by default"
+                [ngModel]="customFieldDefaultBool()"
+                (ngModelChange)="customFieldDefaultBool.set($event)"
+              ></app-checkbox>
             }
             @default {
               <input
@@ -814,15 +812,13 @@
           ></textarea>
         </div>
         <div class="form-group">
-          <label class="cf-checkbox-row" for="locationFreezerInput">
-            <input
-              id="locationFreezerInput"
-              type="checkbox"
-              [ngModel]="locationIsFreezer()"
-              (ngModelChange)="locationIsFreezer.set($event)"
-            />
-            <span>This is a freezer location</span>
-          </label>
+          <app-checkbox
+            class="cf-checkbox-row"
+            inputId="locationFreezerInput"
+            label="This is a freezer location"
+            [ngModel]="locationIsFreezer()"
+            (ngModelChange)="locationIsFreezer.set($event)"
+          ></app-checkbox>
         </div>
       </div>
       <div class="modal-footer">

@@ -66,6 +66,42 @@
   flex: 1 1 auto;
 }
 
+.consumer-selector-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border, #334155);
+
+  .consumer-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-secondary, #cbd5e1);
+    margin-right: 4px;
+  }
+}
+
+.consumer-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #334155);
+  background: transparent;
+  color: var(--text-secondary, #cbd5e1);
+  font-size: 0.76rem;
+  cursor: pointer;
+
+  &.active {
+    border-color: var(--primary, #10b981);
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+    font-weight: 650;
+  }
+}
+
 .modal-footer {
   padding: 12px 22px;
   border-top: 1px solid var(--border);

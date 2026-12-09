@@ -169,13 +169,17 @@ export class SyncService {
         customFields: catalogQueue
           .filter((q) => q.payload?.catalogType === 'custom_field')
           .map((q) => stripCatalogMeta(q.payload)),
+        foodTypes: catalogQueue
+          .filter((q) => q.payload?.catalogType === 'food_type')
+          .map((q) => stripCatalogMeta(q.payload)),
       };
       const hasCatalogChanges =
         catalogsPayload.units.length > 0 ||
         catalogsPayload.groups.length > 0 ||
         catalogsPayload.locations.length > 0 ||
         catalogsPayload.stores.length > 0 ||
-        catalogsPayload.customFields.length > 0;
+        catalogsPayload.customFields.length > 0 ||
+        catalogsPayload.foodTypes.length > 0;
 
       const pictureRotations = queue
         .filter((q) => q.entity === 'picture_rotation' && q.action !== 'delete')
@@ -201,6 +205,12 @@ export class SyncService {
             .flatMap((q) => (Array.isArray(q.payload) ? q.payload : [q.payload])),
           mealPlanEntries: queue
             .filter((q) => q.entity === 'meal_plan_entry' && q.action !== 'delete')
+            .map((q) => q.payload),
+          dietPlans: queue
+            .filter((q) => q.entity === 'diet_plan' && q.action !== 'delete')
+            .map((q) => q.payload),
+          dietPlanRules: queue
+            .filter((q) => q.entity === 'diet_plan_rule' && q.action !== 'delete')
             .map((q) => q.payload),
           catalogs: hasCatalogChanges ? catalogsPayload : undefined,
           deletions: deletions.length > 0 ? deletions : undefined,
@@ -252,6 +262,10 @@ export class SyncService {
             await this.storage.deleteShoppingList(id);
           } else if (type === 'meal_plan_entry') {
             await this.storage.deleteMealPlanEntry(id);
+          } else if (type === 'diet_plan') {
+            await this.storage.deleteDietPlan(id);
+          } else if (type === 'diet_plan_rule') {
+            await this.storage.deleteDietPlanRule(id);
           } else if (type === 'stock_history') {
             await this.storage.deleteStockHistory(id);
           } else if (
@@ -261,7 +275,8 @@ export class SyncService {
             type === 'product_group' ||
             type === 'location' ||
             type === 'store' ||
-            type === 'product_custom_field'
+            type === 'product_custom_field' ||
+            type === 'food_type'
           ) {
             await this.storage.removeCatalogItem(hhId, type, id);
           }
@@ -385,6 +400,14 @@ export class SyncService {
       await this.storage.saveMealPlanEntries(serverChanges.mealPlanEntries);
       hasChanges = true;
     }
+    if (serverChanges.dietPlans && serverChanges.dietPlans.length > 0) {
+      await this.storage.saveDietPlans(serverChanges.dietPlans);
+      hasChanges = true;
+    }
+    if (serverChanges.dietPlanRules && serverChanges.dietPlanRules.length > 0) {
+      await this.storage.saveDietPlanRules(serverChanges.dietPlanRules);
+      hasChanges = true;
+    }
     if (serverChanges.catalogs) {
       const cat = serverChanges.catalogs;
       if (
@@ -392,7 +415,8 @@ export class SyncService {
         (cat.groups && cat.groups.length > 0) ||
         (cat.locations && cat.locations.length > 0) ||
         (cat.stores && cat.stores.length > 0) ||
-        (cat.customFields && cat.customFields.length > 0)
+        (cat.customFields && cat.customFields.length > 0) ||
+        (cat.foodTypes && cat.foodTypes.length > 0)
       ) {
         hasChanges = true;
       }

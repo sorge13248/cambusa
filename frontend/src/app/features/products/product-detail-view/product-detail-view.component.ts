@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { LucideBookOpen, LucideCamera, LucideChevronsDownUp, LucideChevronsUpDown, LucidePlus, LucideRotateCw, LucideUtensils, LucideX } from '@lucide/angular';
 import {
   Aisle,
+  FoodType,
   Location,
   MealieLinkedFood,
   MealieLinkedRecipe,
@@ -23,10 +24,12 @@ import { AutocompleteDirective, AutocompleteOption } from '../../../shared/direc
 import { ConfirmModalComponent } from '../../../shared/components/confirm-modal/confirm-modal.component.js';
 import { BarcodeScannerComponent } from '../../../shared/components/barcode-scanner/barcode-scanner.component.js';
 import { NumberStepperComponent } from '../../../shared/components/number-stepper/number-stepper.component.js';
+import { CheckboxComponent } from '../../../shared/components/checkbox/checkbox.component.js';
 import { MealieLinkModalComponent, MealieLinkModalResult } from '../mealie-link-modal/mealie-link-modal.component.js';
 
 export interface ProductEditorModalData {
   product?: Product | null;
+  duplicateFrom?: Product | null;
   initialName?: string;
   initialBarcode?: string;
   allProducts: Product[];
@@ -56,6 +59,7 @@ export interface PhotoItem {
     CollapsibleSectionComponent,
     AutocompleteDirective,
     BarcodeScannerComponent,
+    CheckboxComponent,
     NumberStepperComponent,
     LucideBookOpen,
     LucideCamera,
@@ -174,6 +178,7 @@ export class ProductDetailViewComponent implements OnInit {
     description: '',
     parentProductId: null,
     productGroupId: null,
+    foodTypeId: null,
     defaultLocationId: null,
     openLocationId: null,
     moveOnOpen: false,
@@ -197,7 +202,29 @@ export class ProductDetailViewComponent implements OnInit {
   storeConfigs: Record<string, { aisle: string; aisleOrder: number | null; averagePrice: number | null }> = {};
   readonly storeAisles = signal<Record<string, Aisle[]>>({});
   readonly customFieldDefinitions = signal<ProductCustomField[]>([]);
+  readonly foodTypes = signal<FoodType[]>([]);
   customFieldValues: Record<string, string | number | boolean | null> = {};
+
+  readonly inheritedFoodType = computed<{ foodType: FoodType; parentName: string } | null>(() => {
+    const parentId = this.selectedParentId();
+    const allProducts = this.data().allProducts;
+    const fts = this.foodTypes();
+    if (!parentId || !allProducts || fts.length === 0) return null;
+    const ftMap = new Map(fts.map((ft) => [ft.id, ft]));
+    const prodMap = new Map(allProducts.map((p) => [p.id, p]));
+    const visited = new Set<string>();
+    let currId: string | null | undefined = parentId;
+    while (currId && !visited.has(currId)) {
+      visited.add(currId);
+      const parent = prodMap.get(currId);
+      if (!parent) break;
+      if (parent.foodTypeId && ftMap.has(parent.foodTypeId)) {
+        return { foodType: ftMap.get(parent.foodTypeId)!, parentName: parent.name };
+      }
+      currId = parent.parentProductId;
+    }
+    return null;
+  });
 
   readonly customFieldsBadge = computed(() => {
     const count = this.customFieldDefinitions().length;
@@ -211,6 +238,12 @@ export class ProductDetailViewComponent implements OnInit {
     this.initFromData();
     this.loadAisles();
     this.loadCustomFields();
+    if (typeof this.api.getFoodTypes === 'function') {
+      this.api
+        .getFoodTypes()
+        .then((fts) => this.foodTypes.set([...(fts || [])].sort(compareByNumericOrder)))
+        .catch(() => this.foodTypes.set([]));
+    }
 
     if (typeof this.api.getMealieStatus === 'function') {
       this.api
@@ -224,15 +257,19 @@ export class ProductDetailViewComponent implements OnInit {
     const modalData = this.data();
     this.initStoreConfigs();
 
-    if (modalData.product) {
-      const p = modalData.product;
+    const sourceProduct = modalData.product || modalData.duplicateFrom;
+
+    if (sourceProduct) {
+      const p = sourceProduct;
+      const isDuplicate = !modalData.product && !!modalData.duplicateFrom;
       const cannotBeFrozen = !!p.cannotBeFrozen;
       this.selectedParentId.set(p.parentProductId || null);
       this.formProduct = {
-        name: p.name,
+        name: isDuplicate ? `Copy of ${p.name}` : p.name,
         description: p.description || '',
         parentProductId: p.parentProductId || null,
         productGroupId: p.productGroupId || null,
+        foodTypeId: p.foodTypeId || null,
         defaultLocationId: p.defaultLocationId || null,
         openLocationId: p.openLocationId || null,
         moveOnOpen: !!p.moveOnOpen,
@@ -296,6 +333,7 @@ export class ProductDetailViewComponent implements OnInit {
         description: '',
         parentProductId: null,
         productGroupId: null,
+        foodTypeId: null,
         defaultLocationId: null,
         openLocationId: null,
         moveOnOpen: false,
@@ -318,7 +356,7 @@ export class ProductDetailViewComponent implements OnInit {
       this.photos.set([]);
     }
 
-    this.customFieldValues = { ...(modalData.product?.customFields || {}) };
+    this.customFieldValues = { ...(sourceProduct?.customFields || {}) };
     this.applyCustomFieldDefaults();
     this.initialSnapshot = this.snapshot();
   }
@@ -661,6 +699,12 @@ export class ProductDetailViewComponent implements OnInit {
         }
       }
 
+      const existingCopiedFileNames = !modalData.product?.id
+        ? this.photos()
+            .filter((p) => !p.isNew && p.fileName)
+            .map((p) => p.fileName!)
+        : undefined;
+
       const payload: Partial<Product> = {
         ...this.formProduct,
         defaultLocationId,
@@ -684,6 +728,9 @@ export class ProductDetailViewComponent implements OnInit {
         mealieFoods: this.linkedFoods(),
         mealieRecipes: this.linkedRecipes(),
         customFields: this.buildCustomFieldsPayload(),
+        ...(existingCopiedFileNames && existingCopiedFileNames.length > 0
+          ? { pictureFileNames: existingCopiedFileNames }
+          : {}),
       };
 
       let productId = modalData.product?.id;
@@ -734,7 +781,7 @@ export class ProductDetailViewComponent implements OnInit {
           }
         }
 
-        // 4. Update order of surviving photos only if the list or order changed
+        // 4. Update order of surviving photos only if the list or order changed (or new photos were uploaded on a new product)
         const finalFileNames = currentPhotoItems
           .map((p) => p.fileName)
           .filter((fn): fn is string => !!fn);
@@ -742,7 +789,7 @@ export class ProductDetailViewComponent implements OnInit {
         const orderChanged =
           finalFileNames.length !== originalFileNames.length ||
           finalFileNames.some((fn, idx) => fn !== originalFileNames[idx]);
-        if (finalFileNames.length > 0 && orderChanged) {
+        if (finalFileNames.length > 0 && (modalData.product?.id ? orderChanged : hasNewPhotos)) {
           await this.api.reorderProductPictures(productId, finalFileNames);
         }
 

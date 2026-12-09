@@ -71,15 +71,13 @@
 
       <div class="form-group open-status-group">
         <label>Opened Status</label>
-        <label class="checkbox-label">
-          <input
-            type="checkbox"
-            [(ngModel)]="isOpen"
-            name="isOpen"
-            (ngModelChange)="onToggleOpen()"
-          />
-          <span>Batch is currently opened</span>
-        </label>
+        <app-checkbox
+          class="checkbox-label"
+          [(ngModel)]="isOpen"
+          name="isOpen"
+          label="Batch is currently opened"
+          (ngModelChange)="onToggleOpen()"
+        ></app-checkbox>
         @if (isOpen) {
           <div class="opened-date-sub">
             <label class="sub-label">Date opened:</label>
@@ -94,14 +92,12 @@
 
       <div class="form-group">
         <label>Alerts &amp; Digest Visibility</label>
-        <label class="checkbox-label">
-          <input
-            type="checkbox"
-            [(ngModel)]="hideFromAlerts"
-            name="hideFromAlerts"
-          />
-          <span>Hide from dashboard, meal planner alerts, and morning digest</span>
-        </label>
+        <app-checkbox
+          class="checkbox-label"
+          [(ngModel)]="hideFromAlerts"
+          name="hideFromAlerts"
+          label="Hide from dashboard, meal planner alerts, and morning digest"
+        ></app-checkbox>
       </div>
 
       <!-- Purchase Notes -->

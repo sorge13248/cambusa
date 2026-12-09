@@ -33,19 +33,21 @@ Provides native-like mobile and desktop integration:
 
 ## 2. Client-Side Storage Architecture (IndexedDB)
 
-The client initializes an IndexedDB database named `cambusa_offline_v1` with the following object stores:
+The client initializes an IndexedDB database named `cambusa_offline_v1` (schema version `6`) with the following object stores:
 
 | Object Store | Key Path | Indexes | Purpose |
 | :--- | :--- | :--- | :--- |
-| `products` | `id` | `householdId`, `barcodes`, `parentProductId` | Cached product catalog |
+| `products` | `id` | `householdId`, `barcodes`, `parentProductId` | Cached product catalog (including optional `foodTypeId`) |
 | `product_ratings` | `id` | `householdId`, `productId`, `userId` | Cached per-user product star ratings |
 | `stock` | `id` | `householdId`, `productId`, `bestBeforeDate` | Cached pantry inventory items |
 | `shopping_items` | `id` | `householdId`, `shoppingListId`, `storeId` | Cached shopping items |
 | `shopping_lists` | `id` | `householdId` | Cached shopping lists |
 | `meal_plan_entries` | `id` | `householdId`, `date`, `mealSlot`, `productId` | Cached weekly meal planner entries |
+| `diet_plans` | `id` | `householdId`, `userId` | Cached per-user personal diet plans |
+| `diet_plan_rules` | `id` | `householdId`, `userId`, `dietPlanId` | Cached per-user diet plan frequency rules |
 | `stock_history` | `id` | `householdId`, `productId`, `occurredAt` | Cached stock movement history (`purchase`, `consume`, `open`, `move`) |
 | `sync_queue` | `id` | `createdAt`, `entity` | FIFO queue of offline mutations |
-| `meta` | `key` | — | Per-household sync cursors (`lastSyncAt_v2_<householdId>`), UI `lastSyncAt`, and cached catalogs (alphabetically sorted by `name` for units, product groups, locations, and stores; numerically sorted by `sortOrder` for `customFields`), aisles (numerically sorted by user-defined `sortOrder`), and dashboard snapshots |
+| `meta` | `key` | — | Per-household sync cursors (`lastSyncAt_v2_<householdId>`), UI `lastSyncAt`, and cached catalogs (alphabetically sorted by `name` for units, product groups, locations, and stores; numerically sorted by `sortOrder` for `customFields` and household `foodTypes`), aisles (numerically sorted by user-defined `sortOrder`), and dashboard snapshots |
 
 ### 2.1 Local-First Mutation Pipeline (Zero Direct API Mutations)
 Cambusa enforces a strict offline-first architectural invariant: **the web client never makes direct REST API mutation calls for domain entities**.
@@ -125,7 +127,8 @@ Because offline clients cannot detect that an item was deleted on the server pur
 CREATE TABLE sync_tombstones (
   id VARCHAR PRIMARY KEY,
   householdId VARCHAR NOT NULL,
-  entityType VARCHAR NOT NULL, -- 'product' | 'stock' | 'shopping_item' | 'shopping_list' | 'store'
+  userId VARCHAR NULL, -- NULL for household-wide deletions; set to owner userId for private diet_plan / diet_plan_rule deletions
+  entityType VARCHAR NOT NULL, -- 'product' | 'stock_item' | 'shopping_item' | 'shopping_list' | 'meal_plan_entry' | 'food_type' | 'diet_plan' | 'diet_plan_rule' | 'store'
   entityId VARCHAR NOT NULL,
   deletedAt DATETIME NOT NULL
 );

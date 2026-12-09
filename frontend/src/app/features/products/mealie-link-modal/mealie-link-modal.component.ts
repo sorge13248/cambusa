@@ -12,6 +12,7 @@ import {
 } from '@lucide/angular';
 import { ApiService } from '../../../core/api.service.js';
 import { normalizeForSearch } from '../../../core/text.utils.js';
+import { CheckboxComponent } from '../../../shared/components/checkbox/checkbox.component.js';
 
 export interface MealieLinkModalData {
   mode: 'food' | 'recipe';
@@ -37,6 +38,7 @@ interface ItemOption {
   imports: [
     CommonModule,
     FormsModule,
+    CheckboxComponent,
     LucideAlertTriangle,
     LucideBookOpen,
     LucideRotateCw,

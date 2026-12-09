@@ -15,6 +15,7 @@ import {
   LucideX,
 } from '@lucide/angular';
 import {
+  FoodType,
   Location,
   Product,
   ProductGroup,
@@ -64,6 +65,7 @@ export class PantryComponent implements OnInit {
   readonly productGroups = signal<ProductGroup[]>([]);
   readonly stores = signal<Store[]>([]);
   readonly units = signal<QuantityUnit[]>([]);
+  readonly foodTypes = signal<FoodType[]>([]);
   readonly savedFilters = signal<SavedFilter[]>([]);
   readonly isLoading = signal<boolean>(true);
   readonly expiringSoonDays = signal<number>(5);
@@ -148,7 +150,7 @@ export class PantryComponent implements OnInit {
   async loadData() {
     this.isLoading.set(true);
     try {
-      const [items, prods, locs, groups, stores, units, filters, profile] = await Promise.all([
+      const [items, prods, locs, groups, stores, units, filters, profile, foodTypes] = await Promise.all([
         this.api.getStock(),
         this.api.getProducts(true),
         this.api.getLocations(),
@@ -157,6 +159,7 @@ export class PantryComponent implements OnInit {
         this.api.getUnits(),
         this.api.getSavedFilters(),
         this.api.getProfile().catch(() => null),
+        typeof this.api.getFoodTypes === 'function' ? this.api.getFoodTypes().catch(() => []) : Promise.resolve([]),
       ]);
 
       if (profile?.settings?.nextExpiringDays) {
@@ -169,6 +172,7 @@ export class PantryComponent implements OnInit {
       this.productGroups.set([...groups].sort(compareByName));
       this.stores.set([...stores].sort(compareByName));
       this.units.set([...units].sort(compareByName));
+      this.foodTypes.set(foodTypes);
       this.savedFilters.set(filters);
 
       this.grid?.applyLocalFilters();

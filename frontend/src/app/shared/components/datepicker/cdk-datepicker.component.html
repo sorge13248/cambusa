@@ -7,14 +7,12 @@
       [ngModel]="currentDate()"
       (ngModelChange)="onDateChange($event)"
     />
-    <label class="never-expires-label">
-      <input
-        type="checkbox"
-        [checked]="neverExpires()"
-        (change)="toggleNeverExpires($event)"
-      />
-      <span>Never expires</span>
-    </label>
+    <app-checkbox
+      class="never-expires-label"
+      label="Never expires"
+      [checked]="neverExpires()"
+      (changed)="setNeverExpires($event)"
+    ></app-checkbox>
   </div>
 
   @if (!neverExpires()) {

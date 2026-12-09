@@ -9,6 +9,11 @@ import {
   Aisle,
   CliPromptDefinition,
   CreatedApiKeyDto,
+  DietPlan,
+  DietPlanJsonV1,
+  DietPlanRule,
+  DietRulePeriod,
+  FoodType,
   HouseholdInvitationDto,
   HouseholdMemberDto,
   Location,
@@ -46,6 +51,8 @@ import {
 import { AuthService } from './auth.service.js';
 import { OfflineStorageService } from './offline-storage.service.js';
 import { compareByName, compareByNumericOrder } from './sorting.utils.js';
+import { normalizeFoodTypeKey } from './diet-plan-schema.js';
+import { STANDARD_FOOD_TYPES } from './diet-plan-templates.js';
 import { SyncService } from './sync.service.js';
 
 @Injectable({ providedIn: 'root' })
@@ -2354,6 +2361,7 @@ export class ApiService {
     mealSlot: MealSlot;
     productId: string;
     sortOrder?: number;
+    consumerUserIds?: string[] | null;
   }): Promise<MealPlanEntry> {
     const id =
       data.id ||
@@ -2370,6 +2378,7 @@ export class ApiService {
       mealSlot: data.mealSlot,
       productId: data.productId,
       userId,
+      consumerUserIds: data.consumerUserIds && data.consumerUserIds.length > 0 ? [...data.consumerUserIds] : null,
       sortOrder: data.sortOrder ?? 0,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -2382,16 +2391,24 @@ export class ApiService {
 
   async updateMealPlanEntry(
     id: string,
-    data: Partial<Pick<MealPlanEntry, 'date' | 'mealSlot' | 'sortOrder'>>,
+    data: Partial<Pick<MealPlanEntry, 'date' | 'mealSlot' | 'sortOrder' | 'consumerUserIds'>>,
   ): Promise<MealPlanEntry | null> {
     const hhId = this.activeHouseholdId() || undefined;
     const entries = await this.storage.getMealPlanEntries(hhId);
     const existing = entries.find((e) => e.id === id);
     if (!existing) return null;
 
+    const normalizedConsumers =
+      data.consumerUserIds === undefined
+        ? existing.consumerUserIds ?? null
+        : data.consumerUserIds && data.consumerUserIds.length > 0
+          ? [...data.consumerUserIds]
+          : null;
+
     const updated: MealPlanEntry = {
       ...existing,
       ...data,
+      consumerUserIds: normalizedConsumers,
       updatedAt: new Date().toISOString(),
     };
     await this.storage.putMealPlanEntry(updated);
@@ -2404,6 +2421,402 @@ export class ApiService {
     await this.storage.deleteMealPlanEntry(id);
     await this.storage.enqueue({ entity: 'meal_plan_entry', action: 'delete', payload: { id } });
     this.syncService.sync().catch(() => {});
+  }
+
+  // Household Food Types & Subjective Per-User Diet Plans (100% Offline-First via IndexedDB + Sync)
+  private generateClientUuid(prefix: string): string {
+    return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  async getFoodTypes(): Promise<FoodType[]> {
+    const hhId = this.activeHouseholdId() || undefined;
+    if (!hhId) return [];
+    const isHydrated = await this.syncService.isHouseholdHydrated(hhId);
+    if (isHydrated) {
+      const cat = await this.storage.getCatalogs(hhId);
+      this.syncService.sync().catch(() => {});
+      return [...cat.foodTypes].sort(compareByNumericOrder);
+    }
+    await this.syncService.sync().catch(() => {});
+    const refreshed = await this.storage.getCatalogs(hhId);
+    return [...refreshed.foodTypes].sort(compareByNumericOrder);
+  }
+
+  async createFoodType(data: Partial<FoodType>): Promise<FoodType> {
+    const hhId = this.activeHouseholdId() || '';
+    const cat = await this.storage.getCatalogs(hhId);
+    const trimmedName = (data.name || 'Food Type').trim();
+    const normalizedKey = normalizeFoodTypeKey(data.key || trimmedName) || `type_${Date.now()}`;
+    const existingByKey = cat.foodTypes.find((ft) => ft.key === normalizedKey);
+    if (existingByKey) {
+      return existingByKey;
+    }
+    const maxOrder = cat.foodTypes.reduce((max, ft) => Math.max(max, ft.sortOrder || 0), 0);
+    const nowIso = new Date().toISOString();
+    const created: FoodType = {
+      id: data.id || this.generateClientUuid('ft'),
+      householdId: hhId,
+      key: normalizedKey,
+      name: trimmedName,
+      color: data.color || '#22c55e',
+      sortOrder: data.sortOrder ?? maxOrder + 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    await this.storage.saveCatalogs(hhId, { foodTypes: [...cat.foodTypes, created] }, { replace: true });
+    await this.storage.enqueue({
+      entity: 'catalog',
+      action: 'create',
+      payload: { ...created, catalogType: 'food_type' },
+    });
+    this.syncService.sync().catch(() => {});
+    return created;
+  }
+
+  async updateFoodType(id: string, data: Partial<FoodType>): Promise<FoodType> {
+    const hhId = this.activeHouseholdId() || '';
+    const cat = await this.storage.getCatalogs(hhId);
+    const existing = cat.foodTypes.find((ft) => ft.id === id);
+    const nextName = data.name !== undefined ? data.name.trim() : existing?.name || 'Food Type';
+    const requestedKey = data.key !== undefined ? normalizeFoodTypeKey(data.key) : existing?.key;
+    const keyConflict = requestedKey
+      ? cat.foodTypes.some((ft) => ft.id !== id && ft.key === requestedKey)
+      : false;
+    const merged: FoodType = {
+      ...(existing || {
+        id,
+        householdId: hhId,
+        key: normalizeFoodTypeKey(nextName) || `type_${id.slice(0, 8)}`,
+        name: nextName,
+        color: '#22c55e',
+        sortOrder: 0,
+      }),
+      ...data,
+      id,
+      householdId: hhId,
+      name: nextName,
+      key: !keyConflict && requestedKey ? requestedKey : existing?.key || normalizeFoodTypeKey(nextName),
+      updatedAt: new Date().toISOString(),
+    };
+    const updatedList = cat.foodTypes.some((ft) => ft.id === id)
+      ? cat.foodTypes.map((ft) => (ft.id === id ? merged : ft))
+      : [...cat.foodTypes, merged];
+    await this.storage.saveCatalogs(hhId, { foodTypes: updatedList }, { replace: true });
+    await this.storage.enqueue({
+      entity: 'catalog',
+      action: 'update',
+      payload: { ...merged, catalogType: 'food_type' },
+    });
+    this.syncService.sync().catch(() => {});
+    return merged;
+  }
+
+  async deleteFoodType(id: string): Promise<void> {
+    const hhId = this.activeHouseholdId() || '';
+    const cat = await this.storage.getCatalogs(hhId);
+    await this.storage.saveCatalogs(
+      hhId,
+      { foodTypes: cat.foodTypes.filter((ft) => ft.id !== id) },
+      { replace: true },
+    );
+
+    const products = await this.storage.getProducts(hhId);
+    const affectedProducts = products.filter((p) => p.foodTypeId === id);
+    if (affectedProducts.length > 0) {
+      await this.storage.saveProducts(affectedProducts.map((prod) => ({ ...prod, foodTypeId: null })));
+    }
+
+    const rules = await this.storage.getDietPlanRules(hhId);
+    for (const rule of rules.filter((r) => r.foodTypeId === id)) {
+      await this.storage.deleteDietPlanRule(rule.id);
+    }
+
+    await this.storage.enqueue({
+      entity: 'catalog',
+      action: 'delete',
+      payload: { id, catalogType: 'food_type' },
+    });
+    this.syncService.sync().catch(() => {});
+  }
+
+  async ensureStandardFoodTypes(): Promise<FoodType[]> {
+    const hhId = this.activeHouseholdId() || '';
+    if (!hhId) return [];
+    const cat = await this.storage.getCatalogs(hhId);
+    const byKey = new Map(cat.foodTypes.map((ft) => [ft.key, ft]));
+    let maxOrder = cat.foodTypes.reduce((max, ft) => Math.max(max, ft.sortOrder || 0), 0);
+    const nextList = [...cat.foodTypes];
+    const nowIso = new Date().toISOString();
+
+    for (const preset of STANDARD_FOOD_TYPES) {
+      if (byKey.has(preset.key)) continue;
+      maxOrder += 1;
+      const created: FoodType = {
+        id: this.generateClientUuid('ft'),
+        householdId: hhId,
+        key: preset.key,
+        name: preset.name,
+        color: preset.color,
+        sortOrder: maxOrder,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      nextList.push(created);
+      byKey.set(created.key, created);
+      await this.storage.enqueue({
+        entity: 'catalog',
+        action: 'create',
+        payload: { ...created, catalogType: 'food_type' },
+      });
+    }
+
+    await this.storage.saveCatalogs(hhId, { foodTypes: nextList }, { replace: true });
+    this.syncService.sync().catch(() => {});
+    return [...nextList].sort(compareByNumericOrder);
+  }
+
+  async getDietPlans(): Promise<DietPlan[]> {
+    const hhId = this.activeHouseholdId() || undefined;
+    const userId = this.authService.currentUser()?.id || undefined;
+    if (!hhId || !userId) return [];
+    const isHydrated = await this.syncService.isHouseholdHydrated(hhId);
+    if (isHydrated) {
+      const local = await this.storage.getDietPlans(hhId, userId);
+      this.syncService.sync().catch(() => {});
+      return local;
+    }
+    await this.syncService.sync().catch(() => {});
+    return this.storage.getDietPlans(hhId, userId);
+  }
+
+  async saveDietPlan(data: {
+    id?: string;
+    name: string;
+    description?: string | null;
+    templateKey?: string | null;
+    sourceUrl?: string | null;
+    isActive?: boolean;
+  }): Promise<DietPlan> {
+    const hhId = this.activeHouseholdId() || '';
+    const userId = this.authService.currentUser()?.id || '';
+    const existingList = await this.storage.getDietPlans(hhId, userId);
+    const existing = data.id ? existingList.find((p) => p.id === data.id) : undefined;
+    const nowIso = new Date().toISOString();
+
+    const plan: DietPlan = {
+      id: existing?.id || data.id || this.generateClientUuid('dp'),
+      householdId: hhId,
+      userId,
+      name: data.name.trim(),
+      description: data.description !== undefined ? data.description : existing?.description ?? null,
+      templateKey: data.templateKey !== undefined ? data.templateKey : existing?.templateKey ?? null,
+      sourceUrl: data.sourceUrl !== undefined ? data.sourceUrl : existing?.sourceUrl ?? null,
+      isActive: data.isActive !== undefined ? Boolean(data.isActive) : existing?.isActive ?? false,
+      createdAt: existing?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    if (plan.isActive) {
+      for (const other of existingList) {
+        if (other.id !== plan.id && other.isActive) {
+          const deactivated: DietPlan = { ...other, isActive: false, updatedAt: nowIso };
+          await this.storage.putDietPlan(deactivated);
+          await this.storage.enqueue({ entity: 'diet_plan', action: 'update', payload: deactivated });
+        }
+      }
+    }
+
+    await this.storage.putDietPlan(plan);
+    await this.storage.enqueue({
+      entity: 'diet_plan',
+      action: existing ? 'update' : 'create',
+      payload: plan,
+    });
+    this.syncService.sync().catch(() => {});
+    return plan;
+  }
+
+  async setActiveDietPlan(planId: string | null): Promise<DietPlan[]> {
+    const hhId = this.activeHouseholdId() || '';
+    const userId = this.authService.currentUser()?.id || '';
+    if (!hhId || !userId) return [];
+    const plans = await this.storage.getDietPlans(hhId, userId);
+    const nowIso = new Date().toISOString();
+    const updatedPlans: DietPlan[] = [];
+
+    for (const p of plans) {
+      const shouldBeActive = planId !== null && p.id === planId;
+      if (p.isActive !== shouldBeActive) {
+        const nextPlan: DietPlan = { ...p, isActive: shouldBeActive, updatedAt: nowIso };
+        await this.storage.putDietPlan(nextPlan);
+        await this.storage.enqueue({ entity: 'diet_plan', action: 'update', payload: nextPlan });
+        updatedPlans.push(nextPlan);
+      } else {
+        updatedPlans.push(p);
+      }
+    }
+
+    this.syncService.sync().catch(() => {});
+    return updatedPlans;
+  }
+
+  async deleteDietPlan(id: string): Promise<void> {
+    const hhId = this.activeHouseholdId() || '';
+    const userId = this.authService.currentUser()?.id || '';
+    const childRules = await this.storage.getDietPlanRules(hhId, userId, id);
+    for (const rule of childRules) {
+      await this.storage.deleteDietPlanRule(rule.id);
+    }
+    await this.storage.deleteDietPlan(id);
+    await this.storage.enqueue({ entity: 'diet_plan', action: 'delete', payload: { id } });
+    this.syncService.sync().catch(() => {});
+  }
+
+  async getDietPlanRules(dietPlanId?: string): Promise<DietPlanRule[]> {
+    const hhId = this.activeHouseholdId() || undefined;
+    const userId = this.authService.currentUser()?.id || undefined;
+    if (!hhId || !userId) return [];
+    const isHydrated = await this.syncService.isHouseholdHydrated(hhId);
+    if (isHydrated) {
+      const local = await this.storage.getDietPlanRules(hhId, userId, dietPlanId);
+      this.syncService.sync().catch(() => {});
+      return local;
+    }
+    await this.syncService.sync().catch(() => {});
+    return this.storage.getDietPlanRules(hhId, userId, dietPlanId);
+  }
+
+  async saveDietPlanRule(data: {
+    id?: string;
+    dietPlanId: string;
+    foodTypeId: string;
+    period: DietRulePeriod;
+    minCount: number | null;
+    maxCount: number | null;
+    notes?: string | null;
+    sortOrder?: number;
+  }): Promise<DietPlanRule> {
+    const hhId = this.activeHouseholdId() || '';
+    const userId = this.authService.currentUser()?.id || '';
+    const existingRules = await this.storage.getDietPlanRules(hhId, userId, data.dietPlanId);
+    const existing = data.id ? existingRules.find((r) => r.id === data.id) : undefined;
+    const maxOrder = existingRules.reduce((max, r) => Math.max(max, r.sortOrder || 0), 0);
+    const nowIso = new Date().toISOString();
+
+    const rule: DietPlanRule = {
+      id: existing?.id || data.id || this.generateClientUuid('dpr'),
+      householdId: hhId,
+      userId,
+      dietPlanId: data.dietPlanId,
+      foodTypeId: data.foodTypeId,
+      period: data.period,
+      minCount: data.minCount,
+      maxCount: data.maxCount,
+      notes: data.notes !== undefined ? data.notes?.trim() || null : existing?.notes ?? null,
+      sortOrder: data.sortOrder ?? existing?.sortOrder ?? maxOrder + 1,
+      createdAt: existing?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    await this.storage.putDietPlanRule(rule);
+    await this.storage.enqueue({
+      entity: 'diet_plan_rule',
+      action: existing ? 'update' : 'create',
+      payload: rule,
+    });
+    this.syncService.sync().catch(() => {});
+    return rule;
+  }
+
+  async deleteDietPlanRule(id: string): Promise<void> {
+    await this.storage.deleteDietPlanRule(id);
+    await this.storage.enqueue({ entity: 'diet_plan_rule', action: 'delete', payload: { id } });
+    this.syncService.sync().catch(() => {});
+  }
+
+  async importDietPlanJson(
+    planJson: DietPlanJsonV1,
+    activate = true,
+  ): Promise<{ plan: DietPlan; rules: DietPlanRule[]; foodTypes: FoodType[] }> {
+    const hhId = this.activeHouseholdId() || '';
+    const userId = this.authService.currentUser()?.id || '';
+    const cat = await this.storage.getCatalogs(hhId);
+    const ftByKey = new Map(cat.foodTypes.map((ft) => [ft.key, ft]));
+    let maxFtOrder = cat.foodTypes.reduce((max, ft) => Math.max(max, ft.sortOrder || 0), 0);
+    const nextFoodTypes = [...cat.foodTypes];
+    const nowIso = new Date().toISOString();
+
+    for (const incomingFt of planJson.foodTypes) {
+      const key = normalizeFoodTypeKey(incomingFt.key || incomingFt.name);
+      if (!key || ftByKey.has(key)) continue;
+      maxFtOrder += 1;
+      const createdFt: FoodType = {
+        id: this.generateClientUuid('ft'),
+        householdId: hhId,
+        key,
+        name: incomingFt.name.trim(),
+        color: incomingFt.color || '#22c55e',
+        sortOrder: maxFtOrder,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      nextFoodTypes.push(createdFt);
+      ftByKey.set(key, createdFt);
+      await this.storage.enqueue({
+        entity: 'catalog',
+        action: 'create',
+        payload: { ...createdFt, catalogType: 'food_type' },
+      });
+    }
+
+    await this.storage.saveCatalogs(hhId, { foodTypes: nextFoodTypes }, { replace: true });
+
+    const plan = await this.saveDietPlan({
+      name: planJson.name,
+      description: planJson.description ?? null,
+      templateKey: planJson.templateKey ?? null,
+      sourceUrl: planJson.sourceUrl ?? null,
+      isActive: activate,
+    });
+
+    const createdRules: DietPlanRule[] = [];
+    for (let i = 0; i < planJson.rules.length; i++) {
+      const incomingRule = planJson.rules[i];
+      const key = normalizeFoodTypeKey(incomingRule.foodTypeKey);
+      const targetFt = ftByKey.get(key);
+      if (!targetFt) continue;
+
+      const savedRule: DietPlanRule = {
+        id: this.generateClientUuid('dpr'),
+        householdId: hhId,
+        userId,
+        dietPlanId: plan.id,
+        foodTypeId: targetFt.id,
+        period: incomingRule.period,
+        minCount: incomingRule.minCount ?? null,
+        maxCount: incomingRule.maxCount ?? null,
+        notes: incomingRule.notes?.trim() || null,
+        sortOrder: i + 1,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await this.storage.putDietPlanRule(savedRule);
+      await this.storage.enqueue({
+        entity: 'diet_plan_rule',
+        action: 'create',
+        payload: savedRule,
+      });
+      createdRules.push(savedRule);
+    }
+
+    this.syncService.sync().catch(() => {});
+    return {
+      plan,
+      rules: createdRules,
+      foodTypes: [...nextFoodTypes].sort(compareByNumericOrder),
+    };
   }
 
   // System Admin (strictly online-only direct API calls; never IndexedDB / PWA sync)

@@ -13,10 +13,14 @@ import {
   LucideCookie,
   LucideMoon,
   LucidePlus,
+  LucideSlidersHorizontal,
   LucideTrash2,
   LucideUtensils,
 } from '@lucide/angular';
 import {
+  DietPlan,
+  DietPlanRule,
+  FoodType,
   HouseholdMemberDto,
   Location,
   MEAL_SLOTS,
@@ -31,6 +35,13 @@ import {
   SavedFilter,
   StockItem,
 } from '../../core/models.js';
+import {
+  computeProductDietSignals,
+  DayDietBalanceSummary,
+  evaluateDietPlanProgress,
+  evaluateWeekDailyBalances,
+  resolveEffectiveProductFoodTypeMap,
+} from '../../core/diet-plan-evaluator.js';
 import { ApiService } from '../../core/api.service.js';
 import { AuthService } from '../../core/auth.service.js';
 import { SyncService } from '../../core/sync.service.js';
@@ -40,6 +51,8 @@ import { PlannerSlotModalComponent } from './planner-slot-modal/planner-slot-mod
 import { PantryActionModalComponent } from '../pantry/pantry-action-modal/pantry-action-modal.component.js';
 import { ExpirationAlertsComponent, AlertDragItem } from '../../shared/components/expiration-alerts/expiration-alerts.component.js';
 import { SidebarComponent } from '../../shared/components/sidebar/sidebar.component.js';
+import { DietPlanModalComponent, DietPlanModalTab } from './diet-plan-modal/diet-plan-modal.component.js';
+import { DietProgressSidebarComponent } from './diet-progress-sidebar/diet-progress-sidebar.component.js';
 
 export interface WeekDayColumn {
   date: string; // YYYY-MM-DD
@@ -54,6 +67,7 @@ export interface CellEntryViewModel {
   productName: string;
   member: HouseholdMemberDto | null;
   initials: string;
+  foodType?: FoodType | null;
 }
 
 export type PlannerNavAction = 'previous' | 'today' | 'next';
@@ -84,9 +98,11 @@ interface ActiveChipDrag {
     LucideCookie,
     LucideMoon,
     LucidePlus,
+    LucideSlidersHorizontal,
     LucideTrash2,
     LucideUtensils,
     ExpirationAlertsComponent,
+    DietProgressSidebarComponent,
     SidebarComponent,
   ],
   templateUrl: './planner.component.html',
@@ -110,6 +126,9 @@ export class PlannerComponent implements OnInit {
   readonly locations = signal<Location[]>([]);
   readonly productGroups = signal<ProductGroup[]>([]);
   readonly units = signal<QuantityUnit[]>([]);
+  readonly foodTypes = signal<FoodType[]>([]);
+  readonly dietPlans = signal<DietPlan[]>([]);
+  readonly dietPlanRules = signal<DietPlanRule[]>([]);
   readonly savedFilters = signal<SavedFilter[]>([]);
   readonly members = signal<HouseholdMemberDto[]>([]);
   readonly expiringSoonDays = signal<number>(5);
@@ -118,6 +137,7 @@ export class PlannerComponent implements OnInit {
   readonly hoveredCell = signal<{ date: string; mealSlot: MealSlot } | null>(null);
   readonly isDesktop = signal<boolean>(false);
   readonly isAlertsSidebarOpen = signal<boolean>(false);
+  readonly isDietSidebarOpen = signal<boolean>(false);
   readonly isDragging = signal<boolean>(false);
   readonly dragHoveredNavAction = signal<PlannerNavAction | null>(null);
 
@@ -134,6 +154,56 @@ export class PlannerComponent implements OnInit {
   readonly totalAlertCount = computed<number>(
     () => this.alertsData().expired.length + this.alertsData().expiringSoon.length,
   );
+
+  readonly currentUserId = computed<string | null>(() =>
+    typeof this.auth.currentUser === 'function' ? (this.auth.currentUser()?.id ?? null) : null,
+  );
+
+  readonly activeDietPlan = computed<DietPlan | null>(
+    () => this.dietPlans().find((p) => p.isActive) ?? null,
+  );
+
+  readonly activeDietRules = computed<DietPlanRule[]>(() => {
+    const plan = this.activeDietPlan();
+    if (!plan) return [];
+    return this.dietPlanRules().filter((r) => r.dietPlanId === plan.id);
+  });
+
+  readonly effectiveFoodTypeMap = computed(() =>
+    resolveEffectiveProductFoodTypeMap(this.products(), this.foodTypes()),
+  );
+
+  readonly weekDailyBalances = computed<Map<string, DayDietBalanceSummary>>(() => {
+    if (!this.activeDietPlan()) return new Map();
+    return evaluateWeekDailyBalances({
+      dates: this.weekDays().map((d) => d.date),
+      entries: this.entries(),
+      products: this.products(),
+      foodTypes: this.foodTypes(),
+      rules: this.activeDietRules(),
+      userId: this.currentUserId(),
+    });
+  });
+
+  readonly dietProgressOverview = computed<{ met: number; total: number; hasOver: boolean }>(() => {
+    const plan = this.activeDietPlan();
+    const days = this.weekDays();
+    if (!plan || days.length === 0) return { met: 0, total: 0, hasOver: false };
+    const refDate = days.find((d) => d.isToday)?.date ?? days[0].date;
+    const progress = evaluateDietPlanProgress({
+      entries: this.entries(),
+      products: this.products(),
+      foodTypes: this.foodTypes(),
+      rules: this.activeDietRules(),
+      referenceDate: refDate,
+      userId: this.currentUserId(),
+    });
+    return {
+      met: progress.filter((p) => p.status === 'met').length,
+      total: progress.length,
+      hasOver: progress.some((p) => p.status === 'over'),
+    };
+  });
 
   private readonly calendarWrapper = viewChild<ElementRef<HTMLElement>>('calendarWrapper');
 
@@ -174,18 +244,24 @@ export class PlannerComponent implements OnInit {
   readonly cellEntriesMap = computed<Map<string, CellEntryViewModel[]>>(() => {
     const prodMap = new Map(this.products().map((p) => [p.id, p]));
     const memberMap = new Map(this.members().map((m) => [m.userId, m]));
+    const effFtMap = this.effectiveFoodTypeMap();
     const map = new Map<string, CellEntryViewModel[]>();
 
     for (const entry of this.entries()) {
       const key = `${entry.date}__${entry.mealSlot}`;
       const list = map.get(key) || [];
       const prod = prodMap.get(entry.productId);
-      const member = entry.userId ? memberMap.get(entry.userId) ?? null : null;
+      const primaryConsumerId =
+        entry.consumerUserIds && entry.consumerUserIds.length === 1
+          ? entry.consumerUserIds[0]
+          : entry.userId;
+      const member = primaryConsumerId ? memberMap.get(primaryConsumerId) ?? null : null;
       list.push({
         entry,
         productName: prod?.name || 'Unknown Product',
         member,
         initials: this.computeInitials(member?.displayName),
+        foodType: effFtMap.get(entry.productId)?.foodType ?? null,
       });
       map.set(key, list);
     }
@@ -258,17 +334,23 @@ export class PlannerComponent implements OnInit {
     this.isLoading.set(true);
     try {
       const hhId = this.auth.activeHouseholdId();
-      const [entries, stock, prods, locs, groups, units, filters, profile, members] = await Promise.all([
-        this.api.getMealPlanEntries(),
-        this.api.getStock(),
-        this.api.getProducts(true),
-        this.api.getLocations(),
-        this.api.getGroups(),
-        this.api.getUnits(),
-        this.api.getSavedFilters(),
-        this.api.getProfile().catch(() => null),
-        hhId ? this.api.getHouseholdMembers(hhId).catch(() => []) : Promise.resolve([]),
-      ]);
+      const [entries, stock, prods, locs, groups, units, filters, profile, members, foodTypes, dietPlans, dietRules] =
+        await Promise.all([
+          this.api.getMealPlanEntries(),
+          this.api.getStock(),
+          this.api.getProducts(true),
+          this.api.getLocations(),
+          this.api.getGroups(),
+          this.api.getUnits(),
+          this.api.getSavedFilters(),
+          this.api.getProfile().catch(() => null),
+          hhId ? this.api.getHouseholdMembers(hhId).catch(() => []) : Promise.resolve([]),
+          typeof this.api.getFoodTypes === 'function' ? this.api.getFoodTypes().catch(() => []) : Promise.resolve([]),
+          typeof this.api.getDietPlans === 'function' ? this.api.getDietPlans().catch(() => []) : Promise.resolve([]),
+          typeof this.api.getDietPlanRules === 'function'
+            ? this.api.getDietPlanRules().catch(() => [])
+            : Promise.resolve([]),
+        ]);
 
       if (profile?.settings?.nextExpiringDays) {
         this.expiringSoonDays.set(profile.settings.nextExpiringDays);
@@ -280,6 +362,9 @@ export class PlannerComponent implements OnInit {
       this.locations.set([...locs].sort(compareByName));
       this.productGroups.set([...groups].sort(compareByName));
       this.units.set([...units].sort(compareByName));
+      this.foodTypes.set(foodTypes);
+      this.dietPlans.set(dietPlans);
+      this.dietPlanRules.set(dietRules);
       this.savedFilters.set(filters);
       this.members.set(members);
     } finally {
@@ -288,12 +373,22 @@ export class PlannerComponent implements OnInit {
   }
 
   async refreshEntriesAndStock(): Promise<void> {
-    const [entries, stock] = await Promise.all([
+    const [entries, stock, prods, foodTypes, dietPlans, dietRules] = await Promise.all([
       this.api.getMealPlanEntries(),
       this.api.getStock(this.expiringSoonDays()),
+      typeof this.api.getProducts === 'function' ? this.api.getProducts(true).catch(() => this.products()) : Promise.resolve(this.products()),
+      typeof this.api.getFoodTypes === 'function' ? this.api.getFoodTypes().catch(() => this.foodTypes()) : Promise.resolve(this.foodTypes()),
+      typeof this.api.getDietPlans === 'function' ? this.api.getDietPlans().catch(() => this.dietPlans()) : Promise.resolve(this.dietPlans()),
+      typeof this.api.getDietPlanRules === 'function'
+        ? this.api.getDietPlanRules().catch(() => this.dietPlanRules())
+        : Promise.resolve(this.dietPlanRules()),
     ]);
     this.entries.set(entries);
     this.stock.set(stock);
+    this.products.set(prods);
+    this.foodTypes.set(foodTypes);
+    this.dietPlans.set(dietPlans);
+    this.dietPlanRules.set(dietRules);
   }
 
   previousWeek(): void {
@@ -550,6 +645,28 @@ export class PlannerComponent implements OnInit {
 
   openSlotModal(day: WeekDayColumn, slot: MealSlotConfig): void {
     const slotEntries = this.entries().filter((e) => e.date === day.date && e.mealSlot === slot.key);
+    let recommendedFoodTypeIds: string[] = [];
+    let exceededFoodTypeIds: string[] = [];
+    let recommendedFoodTypes: FoodType[] = [];
+
+    if (this.activeDietPlan()) {
+      const progress = evaluateDietPlanProgress({
+        entries: this.entries(),
+        products: this.products(),
+        foodTypes: this.foodTypes(),
+        rules: this.activeDietRules(),
+        referenceDate: day.date,
+        userId: this.currentUserId(),
+      });
+      const signals = computeProductDietSignals(progress);
+      recommendedFoodTypeIds = signals.recommendedFoodTypeIds;
+      exceededFoodTypeIds = signals.exceededFoodTypeIds;
+      const ftMap = new Map(this.foodTypes().map((ft) => [ft.id, ft]));
+      recommendedFoodTypes = recommendedFoodTypeIds
+        .map((id) => ftMap.get(id))
+        .filter((ft): ft is FoodType => Boolean(ft))
+        .slice(0, 6);
+    }
 
     const ref = this.dialog.open(PlannerSlotModalComponent, {
       disableClose: false,
@@ -567,6 +684,10 @@ export class PlannerComponent implements OnInit {
         savedFilters: this.savedFilters(),
         members: this.members(),
         expiringSoonDays: this.expiringSoonDays(),
+        foodTypes: this.foodTypes(),
+        recommendedFoodTypeIds,
+        exceededFoodTypeIds,
+        recommendedFoodTypes,
       },
     });
 
@@ -580,11 +701,41 @@ export class PlannerComponent implements OnInit {
   }
 
   toggleAlertsSidebar(): void {
-    this.isAlertsSidebarOpen.update((open) => !open);
+    const next = !this.isAlertsSidebarOpen();
+    if (next) {
+      this.isDietSidebarOpen.set(false);
+    }
+    this.isAlertsSidebarOpen.set(next);
   }
 
   closeAlertsSidebar(): void {
     this.isAlertsSidebarOpen.set(false);
+  }
+
+  toggleDietSidebar(): void {
+    const next = !this.isDietSidebarOpen();
+    if (next) {
+      this.isAlertsSidebarOpen.set(false);
+    }
+    this.isDietSidebarOpen.set(next);
+  }
+
+  closeDietSidebar(): void {
+    this.isDietSidebarOpen.set(false);
+  }
+
+  openDietPlanModal(initialTab?: DietPlanModalTab): void {
+    const ref = this.dialog.open(DietPlanModalComponent, {
+      disableClose: false,
+      data: initialTab ? { initialTab } : null,
+    });
+    firstValueFrom(ref.closed)
+      .then((res: any) => {
+        if (res?.refreshed) {
+          void this.refreshEntriesAndStock();
+        }
+      })
+      .catch(() => {});
   }
 
   async openAlertProductActionModal(item: NextItemDto): Promise<void> {

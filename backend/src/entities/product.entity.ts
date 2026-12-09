@@ -12,6 +12,7 @@ import {
 } from 'typeorm';
 import { Household } from './household.entity.js';
 import { ProductGroup } from './product-group.entity.js';
+import { FoodType } from './food-type.entity.js';
 import { Location } from './location.entity.js';
 import { Store } from './store.entity.js';
 import { QuantityUnit } from './quantity-unit.entity.js';
@@ -109,6 +110,13 @@ export class Product {
   @ManyToOne(() => ProductGroup, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'productGroupId' })
   productGroup?: ProductGroup | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  foodTypeId!: string | null;
+
+  @ManyToOne(() => FoodType, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'foodTypeId' })
+  foodType?: FoodType | null;
 
   @Column({ type: 'varchar', nullable: true })
   defaultLocationId!: string | null;

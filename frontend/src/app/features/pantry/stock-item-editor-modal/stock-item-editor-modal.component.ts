@@ -8,6 +8,7 @@ import { ApiService } from '../../../core/api.service.js';
 import { compareByName } from '../../../core/sorting.utils.js';
 import { UndoService } from '../../../core/undo.service.js';
 import { CdkDatepickerComponent } from '../../../shared/components/datepicker/cdk-datepicker.component.js';
+import { CheckboxComponent } from '../../../shared/components/checkbox/checkbox.component.js';
 import { NumberStepperComponent } from '../../../shared/components/number-stepper/number-stepper.component.js';
 
 export interface StockItemEditorModalData {
@@ -23,6 +24,7 @@ export interface StockItemEditorModalData {
     CommonModule,
     FormsModule,
     CdkDatepickerComponent,
+    CheckboxComponent,
     NumberStepperComponent,
     LucideAlertTriangle,
     LucidePencil,

@@ -171,11 +171,12 @@ describe('HomeComponent', () => {
     await component.ngOnInit();
     const getNextCallsBefore = mockApiService.getNext.mock.calls.length;
 
+    const future = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString().slice(0, 10);
     component.applyOptimisticAction({
       action: 'adjustDate',
       stockItemId: 'item-exp-1',
       productId: 'prod-1',
-      newDate: '2026-11-25',
+      newDate: future,
     });
 
     expect(mockApiService.getNext.mock.calls.length).toBe(getNextCallsBefore);

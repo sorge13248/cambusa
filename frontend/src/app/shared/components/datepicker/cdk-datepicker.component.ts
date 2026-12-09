@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnInit, Output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { CheckboxComponent } from '../checkbox/checkbox.component.js';
 
 @Component({
   selector: 'app-cdk-datepicker',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CheckboxComponent],
   templateUrl: './cdk-datepicker.component.html',
   styleUrl: './cdk-datepicker.component.scss',
 })
@@ -36,6 +37,10 @@ export class CdkDatepickerComponent implements OnInit {
 
   toggleNeverExpires(event: Event): void {
     const isChecked = (event.target as HTMLInputElement).checked;
+    this.setNeverExpires(isChecked);
+  }
+
+  setNeverExpires(isChecked: boolean): void {
     this.neverExpires.set(isChecked);
 
     if (isChecked) {

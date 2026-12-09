@@ -20,6 +20,30 @@
   </div>
 
   <div class="modal-body">
+    @if ((data.members?.length ?? 0) > 1) {
+      <div class="consumer-selector-bar">
+        <span class="consumer-label">Eating this meal:</span>
+        <button
+          type="button"
+          class="consumer-pill"
+          [class.active]="!selectedConsumerIds()"
+          (click)="selectEveryone()"
+        >
+          Everyone
+        </button>
+        @for (m of data.members!; track m.userId) {
+          <button
+            type="button"
+            class="consumer-pill"
+            [class.active]="isMemberSelected(m.userId)"
+            (click)="toggleConsumerMember(m.userId)"
+          >
+            {{ m.displayName }}
+          </button>
+        }
+      </div>
+    }
+
     <app-pantry-inventory-grid
       mode="picker"
       [stock]="data.stock"
@@ -29,6 +53,11 @@
       [units]="data.units"
       [savedFilters]="data.savedFilters"
       [expiringSoonDays]="data.expiringSoonDays"
+      [foodTypes]="data.foodTypes ?? []"
+      [recommendedFoodTypeIds]="data.recommendedFoodTypeIds ?? []"
+      [exceededFoodTypeIds]="data.exceededFoodTypeIds ?? []"
+      [initialFoodTypeId]="data.initialFoodTypeId ?? ''"
+      [autofocusSearchOnDesktop]="true"
       [syncUrlParams]="false"
       [selectedProductIds]="selectedProductIds()"
       (cardSelected)="onProductPicked($event)"

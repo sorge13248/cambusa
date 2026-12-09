@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { DataSource } from 'typeorm';
 import {
   ApiKey,
+  FoodType,
   Household,
   HouseholdMember,
   HouseholdInvitation,
@@ -52,6 +53,7 @@ describe('ProfileService & NextService', () => {
         HouseholdInvitation,
         QuantityUnit,
         ProductGroup,
+        FoodType,
         Location,
         Store,
         Product,

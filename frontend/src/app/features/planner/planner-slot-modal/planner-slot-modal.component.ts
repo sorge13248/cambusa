@@ -11,6 +11,7 @@ import {
   LucideX,
 } from '@lucide/angular';
 import {
+  FoodType,
   HouseholdMemberDto,
   Location,
   MealPlanEntry,
@@ -22,6 +23,7 @@ import {
   StockItem,
   Store,
 } from '../../../core/models.js';
+import { resolveEffectiveProductFoodTypeMap } from '../../../core/diet-plan-evaluator.js';
 import { ApiService } from '../../../core/api.service.js';
 import { UndoService } from '../../../core/undo.service.js';
 import { calculateAggregatedProductStock, calculateProductTotalStock } from '../../../core/stock-utils.js';
@@ -44,6 +46,10 @@ export interface PlannerSlotModalData {
   savedFilters: SavedFilter[];
   members: HouseholdMemberDto[];
   expiringSoonDays: number;
+  foodTypes?: FoodType[];
+  recommendedFoodTypeIds?: string[];
+  exceededFoodTypeIds?: string[];
+  recommendedFoodTypes?: FoodType[];
 }
 
 export interface SlotFoodViewModel {
@@ -60,6 +66,8 @@ export interface SlotFoodViewModel {
   batches: StockItem[];
   addedByMember: HouseholdMemberDto | null;
   addedByInitials: string;
+  foodType: FoodType | null;
+  consumerLabel: string | null;
 }
 
 @Component({
@@ -93,6 +101,7 @@ export class PlannerSlotModalComponent {
     const prodMap = new Map(this.data.products.map((p) => [p.id, p]));
     const unitMap = new Map(this.data.units.map((u) => [u.id, u]));
     const memberMap = new Map(this.data.members.map((m) => [m.userId, m]));
+    const effFoodTypes = resolveEffectiveProductFoodTypeMap(this.data.products, this.data.foodTypes ?? []);
     const allStock = this.stock();
     const expDays = this.data.expiringSoonDays || 5;
 
@@ -145,6 +154,17 @@ export class PlannerSlotModalComponent {
 
       const addedByMember = entry.userId ? memberMap.get(entry.userId) ?? null : null;
       const addedByInitials = this.computeInitials(addedByMember?.displayName);
+      const foodType = effFoodTypes.get(entry.productId)?.foodType ?? null;
+      let consumerLabel: string | null = null;
+      if (this.data.members.length > 1) {
+        if (!entry.consumerUserIds || entry.consumerUserIds.length === 0) {
+          consumerLabel = 'Everyone';
+        } else {
+          consumerLabel = entry.consumerUserIds
+            .map((uid) => memberMap.get(uid)?.displayName || 'Member')
+            .join(', ');
+        }
+      }
 
       return {
         entry,
@@ -161,6 +181,8 @@ export class PlannerSlotModalComponent {
         batches,
         addedByMember,
         addedByInitials,
+        foodType,
+        consumerLabel,
       };
     });
   });
@@ -253,7 +275,7 @@ export class PlannerSlotModalComponent {
     });
   }
 
-  openProductPicker(): void {
+  openProductPicker(initialFoodTypeId?: string): void {
     const ref = this.dialog.open(PlannerProductPickerModalComponent, {
       disableClose: false,
       data: {
@@ -268,6 +290,11 @@ export class PlannerSlotModalComponent {
         units: this.data.units,
         savedFilters: this.data.savedFilters,
         expiringSoonDays: this.data.expiringSoonDays,
+        foodTypes: this.data.foodTypes,
+        recommendedFoodTypeIds: this.data.recommendedFoodTypeIds,
+        exceededFoodTypeIds: this.data.exceededFoodTypeIds,
+        initialFoodTypeId,
+        members: this.data.members,
         initialEntries: this.entries(),
         onEntryAdded: (entry: MealPlanEntry) => {
           this.entries.update((list) => [...list, entry]);

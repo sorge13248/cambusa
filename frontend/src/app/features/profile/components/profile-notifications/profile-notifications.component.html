@@ -166,15 +166,13 @@
                 />
               </div>
 
-              <label class="slot-checkbox-label" [for]="'mealSlotOnlyIf-' + slot.key">
-                <input
-                  [id]="'mealSlotOnlyIf-' + slot.key"
-                  type="checkbox"
-                  [ngModel]="cfg.onlyIfHasEntries"
-                  (ngModelChange)="updateMealSlotConfig(slot.key, { onlyIfHasEntries: $event })"
-                />
-                <span>Send only if meals are planned</span>
-              </label>
+              <app-checkbox
+                class="slot-checkbox-label"
+                [inputId]="'mealSlotOnlyIf-' + slot.key"
+                label="Send only if meals are planned"
+                [ngModel]="cfg.onlyIfHasEntries"
+                (ngModelChange)="updateMealSlotConfig(slot.key, { onlyIfHasEntries: $event })"
+              ></app-checkbox>
 
               <button
                 type="button"

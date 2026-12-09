@@ -12,6 +12,7 @@ describe('authInterceptor', () => {
   let authService: AuthService;
 
   beforeEach(() => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
         AuthService,

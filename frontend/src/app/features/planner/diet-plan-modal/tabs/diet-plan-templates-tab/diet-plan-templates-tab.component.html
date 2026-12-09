@@ -1,0 +1,117 @@
+<div class="templates-tab-container">
+  @if (importSuccessMessage(); as msg) {
+    <div class="import-success-banner">
+      <svg lucideCheck [size]="15"></svg>
+      <span>{{ msg }}</span>
+    </div>
+  }
+
+  <section class="templates-section">
+    <div class="section-header">
+      <h4>Out-of-the-Box Diet Models</h4>
+      <p>
+        Import a ready-made model into your personal plans. Missing household Food Types are created automatically by
+        canonical key without duplicating existing ones.
+      </p>
+    </div>
+
+    <div class="templates-grid">
+      @for (tpl of builtInTemplates; track tpl.templateKey || tpl.name) {
+        <article class="template-card">
+          <div class="tpl-card-top">
+            <div>
+              <h5>{{ tpl.name }}</h5>
+              @if (tpl.description) {
+                <p class="tpl-desc">{{ tpl.description }}</p>
+              }
+              @if (tpl.sourceUrl) {
+                <a class="tpl-source-link" [href]="tpl.sourceUrl" target="_blank" rel="noopener noreferrer">
+                  <svg lucideExternalLink [size]="12"></svg>
+                  <span>Fondazione Umberto Veronesi — Scientific Pyramid Reference</span>
+                </a>
+              }
+            </div>
+          </div>
+
+          <div class="tpl-rules-preview">
+            @for (rule of tpl.rules.slice(0, 6); track rule.foodTypeKey + rule.period) {
+              <span class="preview-chip">{{ formatTemplateRule(tpl, rule) }}</span>
+            }
+            @if (tpl.rules.length > 6) {
+              <span class="preview-chip more-chip">+{{ tpl.rules.length - 6 }} more rules</span>
+            }
+          </div>
+
+          <div class="tpl-card-footer">
+            <span class="tpl-stats">{{ tpl.foodTypes.length }} food types · {{ tpl.rules.length }} rules</span>
+            <button type="button" class="btn btn-primary btn-sm" (click)="importBuiltIn(tpl)">
+              <svg lucideDownload [size]="13"></svg>
+              <span>Import &amp; Activate</span>
+            </button>
+          </div>
+        </article>
+      }
+    </div>
+  </section>
+
+  <section class="json-io-grid">
+    <div class="json-box">
+      <div class="section-header">
+        <h4>Import Standardized JSON (<code>cambusa-diet-plan/v1</code>)</h4>
+        <p>Upload a <code>.json</code> file or paste a standardized diet plan specification below.</p>
+      </div>
+
+      <div class="file-upload-row">
+        <label class="btn btn-secondary btn-sm file-upload-label">
+          <svg lucideUpload [size]="13"></svg>
+          <span>Choose .json File</span>
+          <input type="file" accept=".json,application/json" (change)="onJsonFileSelected($event)" hidden />
+        </label>
+      </div>
+
+      <textarea
+        class="json-textarea"
+        rows="6"
+        [ngModel]="rawJsonText()"
+        (ngModelChange)="rawJsonText.set($event)"
+        placeholder='{ "schemaVersion": 1, "name": "My Plan", "foodTypes": [...], "rules": [...] }'
+      ></textarea>
+
+      @if (validationErrors().length > 0) {
+        <ul class="validation-errors">
+          @for (err of validationErrors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      }
+
+      <div>
+        <button type="button" class="btn btn-primary btn-sm" (click)="validateAndImportCustomJson()">
+          <svg lucideCheck [size]="14"></svg>
+          <span>Validate &amp; Import JSON</span>
+        </button>
+      </div>
+    </div>
+
+    @if (plans().length > 0) {
+      <div class="json-box">
+        <div class="section-header">
+          <h4>Export Personal Diet Plan</h4>
+          <p>Download any of your personal diet plans in the standardized <code>cambusa-diet-plan/v1</code> format.</p>
+        </div>
+
+        <div class="export-row">
+          <select class="form-select" [(ngModel)]="exportPlanId">
+            @for (plan of plans(); track plan.id) {
+              <option [value]="plan.id">{{ plan.name }}</option>
+            }
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="downloadPlanJson()">
+            <svg lucideDownload [size]="14"></svg>
+            <span>Download .json</span>
+          </button>
+        </div>
+      </div>
+    }
+  </section>
+</div>

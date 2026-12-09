@@ -6,6 +6,7 @@
         <label>Search</label>
         <div class="search-input-wrapper">
           <input
+            #searchInput
             type="text"
             [ngModel]="searchQuery()"
             (ngModelChange)="onSearchChange($event)"
@@ -28,6 +29,18 @@
           }
         </select>
       </div>
+
+      @if (foodTypes().length > 0) {
+        <div class="filter-group">
+          <label>Food Type</label>
+          <select [(ngModel)]="selectedFoodTypeId" (ngModelChange)="onFilterChange()">
+            <option value="">All Food Types</option>
+            @for (ft of foodTypes(); track ft.id) {
+              <option [value]="ft.id">{{ ft.name }}</option>
+            }
+          </select>
+        </div>
+      }
 
       <div class="filter-group">
         <label>Location</label>
@@ -73,6 +86,19 @@
         </button>
       </div>
     </div>
+
+    @if (mode() === 'picker' && recommendedFoodTypeIds().length > 0) {
+      <div class="diet-picker-filter-bar">
+        <button
+          type="button"
+          class="diet-recommended-chip"
+          [class.active]="onlyDietRecommended()"
+          (click)="toggleDietRecommendedFilter()"
+        >
+          <span>★ Recommended for my diet</span>
+        </button>
+      </div>
+    }
 
     <!-- Saved Filters Quick Chips -->
     @if (savedFilters().length > 0) {
@@ -137,6 +163,19 @@
                   @if (mode() === 'picker' && selectedProductIdSet().has(item.productId)) {
                     <span class="badge badge-added"><svg lucideCheck [size]="11"></svg> Added</span>
                   }
+                  @if (mode() === 'picker') {
+                    @if (effectiveFoodTypeMap().get(item.productId); as effFt) {
+                      @if (recommendedFoodTypeSet().has(effFt.foodType.id)) {
+                        <span class="badge badge-diet-recommended" title="Needed to meet your active Diet Plan targets">
+                          ★ Diet need
+                        </span>
+                      } @else if (exceededFoodTypeSet().has(effFt.foodType.id)) {
+                        <span class="badge badge-diet-exceeded" title="Maximum frequency reached for this Food Type">
+                          Max reached
+                        </span>
+                      }
+                    }
+                  }
                   @if (item.isOutOfStock) {
                     <span class="badge badge-out-of-stock">Out of stock</span>
                   } @else if (getUrgencyLabel(item)) {
@@ -148,6 +187,12 @@
               </div>
               <div class="meta-row">
                 <span class="amount-badge" title="Total amount in pantry">{{ item.totalAmount }} {{ item.quName || 'units' }}</span>
+                @if (effectiveFoodTypeMap().get(item.productId); as effFt) {
+                  <span class="food-type-card-pill" [title]="effFt.foodType.name">
+                    <span class="ft-card-dot" [style.background-color]="effFt.foodType.color"></span>
+                    <span>{{ effFt.foodType.name }}</span>
+                  </span>
+                }
                 @if (item.locationName) {
                   <span class="loc-badge"><svg lucideMapPin [size]="12"></svg> {{ item.locationName }}</span>
                 }

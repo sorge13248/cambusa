@@ -110,13 +110,13 @@
               [class.disabled]="item.isAlreadyLinked"
               (click)="toggleItem(item)"
             >
-              <div class="item-checkbox">
-                <input
-                  type="checkbox"
+              <div class="item-checkbox" (click)="$event.stopPropagation()">
+                <app-checkbox
                   [checked]="item.isSelected"
                   [disabled]="item.isAlreadyLinked"
-                  tabindex="-1"
-                />
+                  [ariaLabel]="'Select ' + item.name"
+                  (changed)="toggleItem(item)"
+                ></app-checkbox>
               </div>
               <div class="item-main">
                 <span class="item-icon">

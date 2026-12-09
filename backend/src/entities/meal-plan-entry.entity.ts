@@ -50,6 +50,9 @@ export class MealPlanEntry {
   @JoinColumn({ name: 'userId' })
   user?: User | null;
 
+  @Column({ type: 'simple-json', nullable: true, default: null })
+  consumerUserIds!: string[] | null;
+
   @Column({ type: 'integer', default: 0 })
   sortOrder!: number;
 

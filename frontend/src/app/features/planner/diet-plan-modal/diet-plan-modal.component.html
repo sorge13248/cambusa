@@ -1,0 +1,72 @@
+<div class="diet-modal-shell" role="dialog" aria-modal="true" aria-label="Personal Diet Plan & Food Types">
+  <header class="modal-header">
+    <div class="header-title-wrap">
+      <span class="header-icon">
+        <svg lucideApple [size]="18"></svg>
+      </span>
+      <div>
+        <h3>Personal Diet Plan &amp; Food Types</h3>
+        <p class="subtitle">
+          Configure your personal nutritional targets and classify household products for Meal Planner guidance.
+        </p>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm modal-close-btn"
+      (click)="close()"
+      aria-label="Close dialog"
+    >
+      <svg lucideX [size]="14"></svg>
+    </button>
+  </header>
+
+  <div class="modal-tabs-bar">
+    <app-tabview [tabs]="tabs()" [(activeTabId)]="activeTab"></app-tabview>
+  </div>
+
+  <div class="modal-body">
+    @if (isLoading()) {
+      <div class="loading-box">Loading diet plans and food types...</div>
+    } @else {
+      @switch (activeTab()) {
+        @case ('rules') {
+          <app-diet-plan-rules-tab
+            [plans]="plans()"
+            [rules]="rules()"
+            [foodTypes]="foodTypes()"
+            (planActivated)="onPlanActivated($event)"
+            (planCreated)="onPlanCreated($event)"
+            (planUpdated)="onPlanUpdated($event)"
+            (planDeleted)="onPlanDeleted($event)"
+            (ruleSaved)="onRuleSaved($event)"
+            (ruleDeleted)="onRuleDeleted($event)"
+          ></app-diet-plan-rules-tab>
+        }
+        @case ('templates') {
+          <app-diet-plan-templates-tab
+            [plans]="plans()"
+            [rules]="rules()"
+            [foodTypes]="foodTypes()"
+            (templateImported)="onTemplateImported($event)"
+          ></app-diet-plan-templates-tab>
+        }
+        @case ('food-types') {
+          <app-diet-plan-food-types-tab
+            [foodTypes]="foodTypes()"
+            [products]="products()"
+            (foodTypeCreated)="onFoodTypeCreated($event)"
+            (foodTypeUpdated)="onFoodTypeUpdated($event)"
+            (foodTypeDeleted)="onFoodTypeDeleted($event)"
+            (loadStandardPresets)="onLoadStandardPresets()"
+          ></app-diet-plan-food-types-tab>
+        }
+      }
+    }
+  </div>
+
+  <footer class="modal-footer">
+    <button type="button" class="btn btn-secondary" (click)="close()">Done</button>
+  </footer>
+</div>

@@ -1,0 +1,69 @@
+<section class="profile-diet-card">
+  <header class="card-header">
+    <div>
+      <h2>Personal Diet Plan &amp; Nutritional Guidance</h2>
+      <p>
+        Manage your personal dietary goals for the Meal Planner. Food Types are shared at the household catalog level,
+        while your active Diet Plan and frequency rules apply exclusively to your user profile.
+      </p>
+    </div>
+  </header>
+
+  @if (isLoading()) {
+    <p class="loading-hint">Loading diet configuration...</p>
+  } @else {
+    <div class="summary-grid">
+      <div class="summary-tile">
+        <span class="tile-label">Active Personal Plan</span>
+        <strong class="tile-value">{{ activePlan()?.name || 'Disabled (None)' }}</strong>
+        @if (activePlan()) {
+          <span class="tile-sub">{{ activePlanRuleCount() }} frequency rules active</span>
+        } @else {
+          <span class="tile-sub">Meal Planner runs without dietary guidance</span>
+        }
+      </div>
+
+      <div class="summary-tile">
+        <span class="tile-label">Household Food Types</span>
+        <strong class="tile-value">{{ foodTypes().length }}</strong>
+        <span class="tile-sub">Shared nutritional categories</span>
+      </div>
+
+      <div class="summary-tile">
+        <span class="tile-label">Classified Products</span>
+        <strong class="tile-value">{{ classifiedProductsCount() }} / {{ totalActiveProductsCount() }}</strong>
+        <span class="tile-sub">Including parent-product inheritance</span>
+      </div>
+    </div>
+
+    <div class="quick-switch-row">
+      <label for="profileActiveDietSelect">Active Diet Plan</label>
+      <select
+        id="profileActiveDietSelect"
+        class="form-select"
+        [ngModel]="activePlan()?.id ?? null"
+        (ngModelChange)="onActivePlanChanged($event)"
+      >
+        <option [ngValue]="null">Disabled (No active diet plan)</option>
+        @for (plan of plans(); track plan.id) {
+          <option [ngValue]="plan.id">{{ plan.name }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="action-buttons-row">
+      <button type="button" class="btn btn-primary" (click)="openManager('rules')">
+        <svg lucideSlidersHorizontal [size]="15"></svg>
+        <span>Manage My Plans &amp; Rules</span>
+      </button>
+      <button type="button" class="btn btn-secondary" (click)="openManager('templates')">
+        <svg lucideBookOpen [size]="15"></svg>
+        <span>Browse Templates &amp; JSON Import/Export</span>
+      </button>
+      <button type="button" class="btn btn-secondary" (click)="openManager('food-types')">
+        <svg lucideTag [size]="15"></svg>
+        <span>Household Food Types</span>
+      </button>
+    </div>
+  }
+</section>

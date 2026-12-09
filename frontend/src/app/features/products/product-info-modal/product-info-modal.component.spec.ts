@@ -149,14 +149,17 @@ describe('ProductInfoModalComponent', () => {
     expect(component.ratedOtherMembers()[0].displayName).toBe('Alex');
   });
 
-  it('should open Relations and Stock modals from footer buttons and navigate to Pantry on group pill click', async () => {
+  it('should open Relations and Stock modals from titlebar buttons and navigate to Pantry on group pill click', async () => {
     const el: HTMLElement = fixture.nativeElement;
-    const stockBtn = el.querySelector('.info-footer .btn-stock') as HTMLButtonElement;
-    const relationsBtn = el.querySelector('.info-footer .btn-relations') as HTMLButtonElement;
+    const stockBtn = el.querySelector('.info-topbar .btn-stock') as HTMLButtonElement;
+    const relationsBtn = el.querySelector('.info-topbar .btn-relations') as HTMLButtonElement;
+    const historyBtn = el.querySelector('.info-topbar .btn-history') as HTMLButtonElement;
     const groupPill = el.querySelector('.meta-pill-group') as HTMLButtonElement;
 
+    expect(el.querySelector('.info-footer')).toBeFalsy();
     expect(stockBtn).toBeTruthy();
     expect(relationsBtn).toBeTruthy();
+    expect(historyBtn).toBeTruthy();
     expect(groupPill).toBeTruthy();
 
     stockBtn.click();
@@ -298,5 +301,43 @@ describe('ProductInfoModalComponent', () => {
         }),
       }),
     );
+  });
+
+  it('should switch to edit mode with "Copy of <name>" and all fields/photos copied when Duplicate is clicked', () => {
+    const dupBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector('.btn-duplicate-product');
+    expect(dupBtn).toBeTruthy();
+
+    dupBtn!.click();
+    fixture.detectChanges();
+
+    expect(component.mode()).toBe('edit');
+    expect(component.isDuplicating()).toBe(true);
+    const editorData = component.editorData();
+    expect(editorData.product).toBeNull();
+    expect(editorData.duplicateFrom?.name).toBe('Olive Oil');
+    expect(editorData.duplicateFrom?.pictureFileNames).toEqual(['oil-1.webp', 'oil-2.webp']);
+
+    const detailViewEl = fixture.nativeElement.querySelector('app-product-detail-view');
+    expect(detailViewEl).toBeTruthy();
+    expect(component.detailView()?.formProduct.name).toBe('Copy of Olive Oil');
+  });
+
+  it('should return to original product info mode when cancelling duplicate edit', () => {
+    component.duplicateProduct();
+    fixture.detectChanges();
+    expect(component.mode()).toBe('edit');
+
+    component.onEditCancelled();
+    fixture.detectChanges();
+    expect(component.mode()).toBe('info');
+    expect(component.isDuplicating()).toBe(false);
+    expect(component.product()?.name).toBe('Olive Oil');
+  });
+
+  it('should render category pill inside hero-meta-pills below rating instead of topbar-badges', () => {
+    const topbarBadges = fixture.nativeElement.querySelector('.topbar-badges');
+    const heroMetaPills = fixture.nativeElement.querySelector('.hero-meta-pills');
+    expect(topbarBadges?.querySelector('.meta-pill-group')).toBeFalsy();
+    expect(heroMetaPills?.querySelector('.meta-pill-group')?.textContent).toContain('Pantry Staples');
   });
 });

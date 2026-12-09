@@ -5,6 +5,7 @@ import { Household } from './household.entity.js';
 @Index(['householdId'])
 @Index(['householdId', 'entityType'])
 @Index(['householdId', 'deletedAt'])
+@Index(['householdId', 'userId', 'deletedAt'])
 export class SyncTombstone {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -15,6 +16,9 @@ export class SyncTombstone {
   @ManyToOne(() => Household, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'householdId' })
   household?: Household;
+
+  @Column({ type: 'varchar', nullable: true, default: null })
+  userId!: string | null;
 
   @Column({ type: 'varchar' })
   entityType!: string;

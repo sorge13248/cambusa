@@ -3,6 +3,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { LucideX } from '@lucide/angular';
 import {
+  FoodType,
+  HouseholdMemberDto,
   Location,
   MealPlanEntry,
   MealSlot,
@@ -30,6 +32,11 @@ export interface PlannerProductPickerModalData {
   units: QuantityUnit[];
   savedFilters: SavedFilter[];
   expiringSoonDays: number;
+  foodTypes?: FoodType[];
+  recommendedFoodTypeIds?: string[];
+  exceededFoodTypeIds?: string[];
+  initialFoodTypeId?: string;
+  members?: HouseholdMemberDto[];
   initialProductIds?: string[];
   initialEntries?: MealPlanEntry[];
   onEntryAdded?: (entry: MealPlanEntry) => void;
@@ -67,6 +74,30 @@ export class PlannerProductPickerModalComponent {
     return Array.from(ids);
   });
   readonly addedCount = signal<number>(0);
+  readonly selectedConsumerIds = signal<string[] | null>(null);
+
+  selectEveryone(): void {
+    this.selectedConsumerIds.set(null);
+  }
+
+  toggleConsumerMember(userId: string): void {
+    const cur = this.selectedConsumerIds();
+    if (!cur || cur.length === 0) {
+      this.selectedConsumerIds.set([userId]);
+      return;
+    }
+    if (cur.includes(userId)) {
+      const next = cur.filter((id) => id !== userId);
+      this.selectedConsumerIds.set(next.length > 0 ? next : null);
+    } else {
+      this.selectedConsumerIds.set([...cur, userId]);
+    }
+  }
+
+  isMemberSelected(userId: string): boolean {
+    const cur = this.selectedConsumerIds();
+    return Boolean(cur && cur.includes(userId));
+  }
 
   async onProductPicked(card: PantryCardItem): Promise<void> {
     if (this.pendingProductIds.has(card.productId)) {
@@ -100,10 +131,12 @@ export class PlannerProductPickerModalComponent {
         return;
       }
 
+      const consumers = this.selectedConsumerIds();
       const entry = await this.api.addMealPlanEntry({
         date: this.data.date,
         mealSlot: this.data.mealSlot,
         productId: card.productId,
+        ...(consumers && consumers.length > 0 ? { consumerUserIds: consumers } : {}),
       });
 
       this.entries.update((list) => [...list, entry]);

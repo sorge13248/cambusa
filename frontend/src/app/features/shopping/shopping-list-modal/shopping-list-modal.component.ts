@@ -6,6 +6,7 @@ import { LucideX } from '@lucide/angular';
 import { ShoppingList, Store } from '../../../core/models.js';
 import { ApiService } from '../../../core/api.service.js';
 import { compareByName } from '../../../core/sorting.utils.js';
+import { CheckboxComponent } from '../../../shared/components/checkbox/checkbox.component.js';
 
 export interface ShoppingListModalData {
   shoppingList?: ShoppingList | null;
@@ -15,7 +16,7 @@ export interface ShoppingListModalData {
 @Component({
   selector: 'app-shopping-list-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideX],
+  imports: [CommonModule, FormsModule, CheckboxComponent, LucideX],
   templateUrl: './shopping-list-modal.component.html',
   styleUrl: './shopping-list-modal.component.scss',
 })

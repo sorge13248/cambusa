@@ -28,6 +28,7 @@ import { ConfirmModalComponent } from '../../../shared/components/confirm-modal/
 import { LocalDatePipe } from '../../../shared/pipes/local-date.pipe.js';
 import { StockPurchaseFormComponent } from '../stock-purchase-form/stock-purchase-form.component.js';
 import { StockItemEditorModalComponent } from '../stock-item-editor-modal/stock-item-editor-modal.component.js';
+import { CheckboxComponent } from '../../../shared/components/checkbox/checkbox.component.js';
 import { NumberStepperComponent } from '../../../shared/components/number-stepper/number-stepper.component.js';
 import { ShoppingAddModalComponent } from '../../shopping/shopping-add-modal/shopping-add-modal.component.js';
 
@@ -49,6 +50,7 @@ export type ActionType = 'none' | 'consume' | 'purchase' | 'move';
   imports: [
     CommonModule,
     FormsModule,
+    CheckboxComponent,
     NumberStepperComponent,
     QuickDateModifierComponent,
     LocalDatePipe,
