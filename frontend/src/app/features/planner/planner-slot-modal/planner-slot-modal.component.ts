@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   LucideCalendar,
   LucideInfo,
+  LucideLayers,
   LucidePackage,
   LucidePlus,
   LucideTrash2,
@@ -15,6 +16,7 @@ import {
   HouseholdMemberDto,
   Location,
   MealPlanEntry,
+  MealSet,
   MealSlot,
   Product,
   ProductGroup,
@@ -29,6 +31,7 @@ import { UndoService } from '../../../core/undo.service.js';
 import { calculateAggregatedProductStock, calculateProductTotalStock } from '../../../core/stock-utils.js';
 import { LocalDatePipe } from '../../../shared/pipes/local-date.pipe.js';
 import { PlannerProductPickerModalComponent } from '../planner-product-picker-modal/planner-product-picker-modal.component.js';
+import { MealSetsModalComponent } from '../meal-sets-modal/meal-sets-modal.component.js';
 import { PantryActionModalComponent } from '../../pantry/pantry-action-modal/pantry-action-modal.component.js';
 
 export interface PlannerSlotModalData {
@@ -37,6 +40,7 @@ export interface PlannerSlotModalData {
   mealSlot: MealSlot;
   mealSlotLabel: string;
   entries: MealPlanEntry[];
+  mealSets?: MealSet[];
   stock: StockItem[];
   products: Product[];
   locations: Location[];
@@ -78,6 +82,7 @@ export interface SlotFoodViewModel {
     LocalDatePipe,
     LucideCalendar,
     LucideInfo,
+    LucideLayers,
     LucidePackage,
     LucidePlus,
     LucideTrash2,
@@ -94,8 +99,11 @@ export class PlannerSlotModalComponent {
   private readonly undoService = inject(UndoService);
 
   readonly entries = signal<MealPlanEntry[]>([...this.data.entries]);
+  readonly mealSets = signal<MealSet[]>(this.data.mealSets ? [...this.data.mealSets] : []);
   readonly stock = signal<StockItem[]>([...this.data.stock]);
+  readonly isApplyingSet = signal<boolean>(false);
   private modified = false;
+  private mealSetsModified = false;
 
   readonly foodItems = computed<SlotFoodViewModel[]>(() => {
     const prodMap = new Map(this.data.products.map((p) => [p.id, p]));
@@ -339,7 +347,69 @@ export class PlannerSlotModalComponent {
     }
   }
 
+  async applyMealSet(mealSet: MealSet): Promise<void> {
+    if (this.isApplyingSet()) return;
+    this.isApplyingSet.set(true);
+    try {
+      const created = await this.api.addMealSetToSlot(mealSet, this.data.date, this.data.mealSlot);
+      if (created.length === 0) return;
+
+      this.entries.update((list) => [...list, ...created]);
+      this.modified = true;
+
+      const createdIds = created.map((e) => e.id);
+      this.undoService.register({
+        description: `Added "${mealSet.name}" (${created.length} items) to ${this.data.mealSlotLabel}`,
+        onUndo: async () => {
+          await Promise.all(createdIds.map((id) => this.api.deleteMealPlanEntry(id)));
+          const idSet = new Set(createdIds);
+          this.entries.update((list) => list.filter((e) => !idSet.has(e.id)));
+          this.modified = true;
+        },
+      });
+    } finally {
+      this.isApplyingSet.set(false);
+    }
+  }
+
+  openMealSetsModal(saveCurrentAsSet = false): void {
+    const initialProductIds = saveCurrentAsSet
+      ? Array.from(new Set(this.entries().map((e) => e.productId)))
+      : undefined;
+
+    const ref = this.dialog.open(MealSetsModalComponent, {
+      disableClose: false,
+      data: {
+        mealSets: this.mealSets(),
+        products: this.data.products,
+        stock: this.stock(),
+        locations: this.data.locations,
+        productGroups: this.data.productGroups,
+        units: this.data.units,
+        savedFilters: this.data.savedFilters,
+        expiringSoonDays: this.data.expiringSoonDays,
+        foodTypes: this.data.foodTypes,
+        ...(saveCurrentAsSet ? { initialCreateMode: true, initialProductIds } : {}),
+      },
+    });
+
+    firstValueFrom(ref.closed)
+      .then((res: any) => {
+        if (res?.mealSets) {
+          this.mealSets.set(res.mealSets);
+        }
+        if (res?.modified) {
+          this.mealSetsModified = true;
+          this.modified = true;
+        }
+      })
+      .catch(() => {});
+  }
+
   close(): void {
-    this.dialogRef.close({ refreshed: this.modified });
+    this.dialogRef.close({
+      refreshed: this.modified,
+      ...(this.mealSetsModified ? { mealSets: this.mealSets() } : {}),
+    });
   }
 }

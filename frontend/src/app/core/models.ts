@@ -495,6 +495,15 @@ export interface MealPlanEntry {
   updatedAt?: string;
 }
 
+export interface MealSet {
+  id: string;
+  householdId: string;
+  name: string;
+  productIds: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export type DietRulePeriod = 'day' | 'week' | 'month';
 
 export interface FoodType {

@@ -4,6 +4,7 @@ import {
   FoodType,
   Location,
   MealPlanEntry,
+  MealSet,
   Product,
   ProductCustomField,
   ProductGroup,
@@ -27,6 +28,7 @@ export interface SyncPayloadDto {
     shoppingListItems?: Array<Partial<ShoppingListItem>>;
     shoppingLists?: Array<Partial<ShoppingList>>;
     mealPlanEntries?: Array<Partial<MealPlanEntry>>;
+    mealSets?: Array<Partial<MealSet>>;
     dietPlans?: Array<Partial<DietPlan>>;
     dietPlanRules?: Array<Partial<DietPlanRule>>;
     catalogs?: {
@@ -54,6 +56,7 @@ export interface SyncResponseDto {
     shoppingListItems: ShoppingListItem[];
     shoppingLists?: ShoppingList[];
     mealPlanEntries?: MealPlanEntry[];
+    mealSets?: MealSet[];
     dietPlans?: DietPlan[];
     dietPlanRules?: DietPlanRule[];
     catalogs: {

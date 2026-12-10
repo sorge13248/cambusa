@@ -11,6 +11,7 @@ import {
   LucideClock,
   LucideCoffee,
   LucideCookie,
+  LucideLayers,
   LucideMoon,
   LucidePlus,
   LucideSlidersHorizontal,
@@ -25,6 +26,7 @@ import {
   Location,
   MEAL_SLOTS,
   MealPlanEntry,
+  MealSet,
   MealSlot,
   MealSlotConfig,
   NextItemDto,
@@ -48,6 +50,7 @@ import { SyncService } from '../../core/sync.service.js';
 import { UndoService } from '../../core/undo.service.js';
 import { compareByName } from '../../core/sorting.utils.js';
 import { PlannerSlotModalComponent } from './planner-slot-modal/planner-slot-modal.component.js';
+import { MealSetsModalComponent } from './meal-sets-modal/meal-sets-modal.component.js';
 import { PantryActionModalComponent } from '../pantry/pantry-action-modal/pantry-action-modal.component.js';
 import { ExpirationAlertsComponent, AlertDragItem } from '../../shared/components/expiration-alerts/expiration-alerts.component.js';
 import { SidebarComponent } from '../../shared/components/sidebar/sidebar.component.js';
@@ -96,6 +99,7 @@ interface ActiveChipDrag {
     LucideClock,
     LucideCoffee,
     LucideCookie,
+    LucideLayers,
     LucideMoon,
     LucidePlus,
     LucideSlidersHorizontal,
@@ -121,6 +125,7 @@ export class PlannerComponent implements OnInit {
 
   readonly weekOffset = signal<number>(0);
   readonly entries = signal<MealPlanEntry[]>([]);
+  readonly mealSets = signal<MealSet[]>([]);
   readonly stock = signal<StockItem[]>([]);
   readonly products = signal<Product[]>([]);
   readonly locations = signal<Location[]>([]);
@@ -334,7 +339,7 @@ export class PlannerComponent implements OnInit {
     this.isLoading.set(true);
     try {
       const hhId = this.auth.activeHouseholdId();
-      const [entries, stock, prods, locs, groups, units, filters, profile, members, foodTypes, dietPlans, dietRules] =
+      const [entries, stock, prods, locs, groups, units, filters, profile, members, foodTypes, dietPlans, dietRules, mealSets] =
         await Promise.all([
           this.api.getMealPlanEntries(),
           this.api.getStock(),
@@ -350,6 +355,7 @@ export class PlannerComponent implements OnInit {
           typeof this.api.getDietPlanRules === 'function'
             ? this.api.getDietPlanRules().catch(() => [])
             : Promise.resolve([]),
+          typeof this.api.getMealSets === 'function' ? this.api.getMealSets().catch(() => []) : Promise.resolve([]),
         ]);
 
       if (profile?.settings?.nextExpiringDays) {
@@ -357,6 +363,7 @@ export class PlannerComponent implements OnInit {
       }
 
       this.entries.set(entries);
+      this.mealSets.set(mealSets);
       this.stock.set(stock);
       this.products.set(prods);
       this.locations.set([...locs].sort(compareByName));
@@ -373,7 +380,7 @@ export class PlannerComponent implements OnInit {
   }
 
   async refreshEntriesAndStock(): Promise<void> {
-    const [entries, stock, prods, foodTypes, dietPlans, dietRules] = await Promise.all([
+    const [entries, stock, prods, foodTypes, dietPlans, dietRules, mealSets] = await Promise.all([
       this.api.getMealPlanEntries(),
       this.api.getStock(this.expiringSoonDays()),
       typeof this.api.getProducts === 'function' ? this.api.getProducts(true).catch(() => this.products()) : Promise.resolve(this.products()),
@@ -382,8 +389,10 @@ export class PlannerComponent implements OnInit {
       typeof this.api.getDietPlanRules === 'function'
         ? this.api.getDietPlanRules().catch(() => this.dietPlanRules())
         : Promise.resolve(this.dietPlanRules()),
+      typeof this.api.getMealSets === 'function' ? this.api.getMealSets().catch(() => this.mealSets()) : Promise.resolve(this.mealSets()),
     ]);
     this.entries.set(entries);
+    this.mealSets.set(mealSets);
     this.stock.set(stock);
     this.products.set(prods);
     this.foodTypes.set(foodTypes);
@@ -676,6 +685,7 @@ export class PlannerComponent implements OnInit {
         mealSlot: slot.key,
         mealSlotLabel: slot.label,
         entries: slotEntries,
+        mealSets: this.mealSets(),
         stock: this.stock(),
         products: this.products(),
         locations: this.locations(),
@@ -693,6 +703,9 @@ export class PlannerComponent implements OnInit {
 
     firstValueFrom(ref.closed)
       .then((res: any) => {
+        if (res?.mealSets) {
+          this.mealSets.set(res.mealSets);
+        }
         if (res?.refreshed) {
           this.refreshEntriesAndStock();
         }
@@ -732,6 +745,32 @@ export class PlannerComponent implements OnInit {
     firstValueFrom(ref.closed)
       .then((res: any) => {
         if (res?.refreshed) {
+          void this.refreshEntriesAndStock();
+        }
+      })
+      .catch(() => {});
+  }
+
+  openMealSetsModal(): void {
+    const ref = this.dialog.open(MealSetsModalComponent, {
+      disableClose: false,
+      data: {
+        mealSets: this.mealSets(),
+        products: this.products(),
+        stock: this.stock(),
+        locations: this.locations(),
+        productGroups: this.productGroups(),
+        units: this.units(),
+        savedFilters: this.savedFilters(),
+        expiringSoonDays: this.expiringSoonDays(),
+        foodTypes: this.foodTypes(),
+      },
+    });
+    firstValueFrom(ref.closed)
+      .then((res: any) => {
+        if (res?.mealSets) {
+          this.mealSets.set(res.mealSets);
+        } else if (res?.modified) {
           void this.refreshEntriesAndStock();
         }
       })

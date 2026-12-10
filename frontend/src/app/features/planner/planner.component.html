@@ -9,11 +9,24 @@
       <button
         type="button"
         class="btn btn-secondary btn-sm diet-plan-btn"
+        (click)="openMealSetsModal()"
+        title="Manage reusable product sets for quick meal insertion"
+        aria-label="Meal Sets"
+      >
+        <svg lucideLayers [size]="15"></svg>
+        @if (mealSets().length > 0) {
+          <span class="alerts-badge is-info">{{ mealSets().length }}</span>
+        }
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm diet-plan-btn"
         (click)="openDietPlanModal()"
         title="Configure your personal Diet Plan and Food Types"
+        aria-label="My Diet Plan"
       >
         <svg lucideSlidersHorizontal [size]="15"></svg>
-        <span>My Diet Plan</span>
       </button>
 
       @if (activeDietPlan(); as plan) {
@@ -24,9 +37,9 @@
           (click)="toggleDietSidebar()"
           [attr.aria-expanded]="isDietSidebarOpen()"
           [title]="'Toggle Diet Progress sidebar (' + plan.name + ')'"
+          aria-label="Diet Progress"
         >
           <svg lucideApple [size]="16"></svg>
-          <span>Diet Progress</span>
           @if (dietProgressOverview().total > 0) {
             <span
               class="alerts-badge diet-progress-badge"
@@ -47,9 +60,9 @@
         [attr.aria-expanded]="isAlertsSidebarOpen()"
         aria-controls="planner-alerts-sidebar"
         title="Toggle expired and expiring products sidebar"
+        aria-label="Expiration Alerts"
       >
         <svg lucideClock [size]="16"></svg>
-        <span>Expiration Alerts</span>
         @if (totalAlertCount() > 0) {
           <span class="alerts-badge" [class.has-expired]="alertsData().expired.length > 0">
             {{ totalAlertCount() }}

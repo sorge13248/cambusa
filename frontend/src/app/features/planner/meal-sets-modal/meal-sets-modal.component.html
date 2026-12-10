@@ -1,0 +1,165 @@
+<div class="meal-sets-shell" [class.is-editor-mode]="isEditing()">
+  <div class="modal-header">
+    <div class="header-left">
+      <h3>
+        <svg lucideLayers [size]="18"></svg>
+        @if (isEditing()) {
+          {{ editingSetId() ? 'Edit Meal Set' : 'New Meal Set' }}
+        } @else {
+          Meal Sets
+        }
+      </h3>
+      <p class="subtitle">
+        @if (isEditing()) {
+          Name your set and click products below to include them.
+        } @else {
+          Group products into reusable sets for one-click meal slot insertion.
+        }
+      </p>
+    </div>
+
+    <div class="header-right">
+      @if (!isEditing()) {
+        <button type="button" class="btn btn-primary btn-sm btn-header-add" (click)="startCreate()">
+          <svg lucidePlus [size]="14"></svg> New Meal Set
+        </button>
+      }
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm modal-header-btn modal-close-btn"
+        (click)="close()"
+        aria-label="Close dialog"
+      >
+        <svg lucideX [size]="14"></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="modal-body">
+    @if (isEditing()) {
+      <div class="editor-form">
+        <div class="name-row">
+          <label class="field-label" for="meal-set-name-input">Set Name</label>
+          <input
+            id="meal-set-name-input"
+            type="text"
+            class="form-input"
+            maxlength="120"
+            placeholder="e.g., Standard Breakfast"
+            [ngModel]="draftName()"
+            (ngModelChange)="draftName.set($event)"
+          />
+        </div>
+
+        @if (errorMessage(); as err) {
+          <div class="error-banner" role="alert">{{ err }}</div>
+        }
+
+        <div class="selected-preview">
+          <span class="preview-label">Selected products ({{ selectedDraftProducts().length }}):</span>
+          @if (selectedDraftProducts().length === 0) {
+            <span class="preview-empty">Click any product below to add it to this set.</span>
+          } @else {
+            <div class="selected-chips">
+              @for (prod of selectedDraftProducts(); track prod.id) {
+                <span class="selected-chip">
+                  <span>{{ prod.name }}</span>
+                  <button
+                    type="button"
+                    class="chip-remove-btn"
+                    (click)="removeDraftProduct(prod.id)"
+                    [attr.aria-label]="'Remove ' + prod.name"
+                  >
+                    <svg lucideX [size]="12"></svg>
+                  </button>
+                </span>
+              }
+            </div>
+          }
+        </div>
+
+        <app-pantry-inventory-grid
+          mode="picker"
+          [stock]="data.stock"
+          [products]="data.products"
+          [locations]="data.locations"
+          [productGroups]="data.productGroups"
+          [units]="data.units"
+          [savedFilters]="data.savedFilters"
+          [expiringSoonDays]="data.expiringSoonDays"
+          [foodTypes]="data.foodTypes ?? []"
+          [autofocusSearchOnDesktop]="false"
+          [syncUrlParams]="false"
+          [selectedProductIds]="draftProductIds()"
+          (cardSelected)="onProductToggled($event)"
+        ></app-pantry-inventory-grid>
+      </div>
+    } @else {
+      @if (setViewModels().length === 0) {
+        <div class="empty-sets">
+          <p>No meal sets created yet.</p>
+          <p class="empty-hint">
+            Create a set like "Standard Breakfast" to quickly insert multiple products into any meal slot at once.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" (click)="startCreate()">
+            <svg lucidePlus [size]="14"></svg> Create First Meal Set
+          </button>
+        </div>
+      } @else {
+        <div class="meal-sets-list">
+          @for (vm of setViewModels(); track vm.mealSet.id) {
+            <div class="meal-set-row">
+              <div class="set-info">
+                <div class="set-title-row">
+                  <span class="set-name">{{ vm.mealSet.name }}</span>
+                  <span class="set-count-badge">{{ vm.productNames.length }} items</span>
+                </div>
+                <p class="set-products-preview">
+                  @if (vm.productNames.length > 0) {
+                    {{ vm.productNames.join(', ') }}
+                  } @else {
+                    No active products in this set
+                  }
+                </p>
+              </div>
+              <div class="set-actions">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  (click)="startEdit(vm.mealSet)"
+                  title="Edit meal set"
+                  aria-label="Edit meal set"
+                >
+                  <svg lucidePencil [size]="14"></svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm btn-remove"
+                  (click)="deleteSet(vm.mealSet)"
+                  title="Delete meal set"
+                  aria-label="Delete meal set"
+                >
+                  <svg lucideTrash2 [size]="14"></svg>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    }
+  </div>
+
+  <div class="modal-footer">
+    @if (isEditing()) {
+      <button type="button" class="btn btn-secondary" (click)="cancelEdit()" [disabled]="isSaving()">
+        Cancel
+      </button>
+      <button type="button" class="btn btn-primary" (click)="saveDraft()" [disabled]="isSaving()">
+        <svg lucideCheck [size]="16"></svg>
+        {{ isSaving() ? 'Saving...' : 'Save Meal Set' }}
+      </button>
+    } @else {
+      <button type="button" class="btn btn-secondary" (click)="close()">Close</button>
+    }
+  </div>
+</div>

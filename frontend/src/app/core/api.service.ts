@@ -18,6 +18,7 @@ import {
   HouseholdMemberDto,
   Location,
   MealPlanEntry,
+  MealSet,
   MealSlot,
   MealSlotEmailConfig,
   MealieFoodSummary,
@@ -2421,6 +2422,98 @@ export class ApiService {
     await this.storage.deleteMealPlanEntry(id);
     await this.storage.enqueue({ entity: 'meal_plan_entry', action: 'delete', payload: { id } });
     this.syncService.sync().catch(() => {});
+  }
+
+  // Meal Sets (Offline-First)
+  async getMealSets(): Promise<MealSet[]> {
+    const hhId = this.activeHouseholdId() || undefined;
+    if (!hhId) return [];
+    const isHydrated = await this.syncService.isHouseholdHydrated(hhId);
+    if (isHydrated) {
+      const local = await this.storage.getMealSets(hhId);
+      this.syncService.sync().catch(() => {});
+      return local;
+    }
+    await this.syncService.sync().catch(() => {});
+    return this.storage.getMealSets(hhId);
+  }
+
+  async createMealSet(data: { name: string; productIds: string[] }): Promise<MealSet> {
+    const hhId = this.activeHouseholdId() || '';
+    const nowIso = new Date().toISOString();
+    const mealSet: MealSet = {
+      id: this.generateClientUuid('meal-set'),
+      householdId: hhId,
+      name: data.name.trim(),
+      productIds: Array.from(new Set(data.productIds.filter((id) => Boolean(id)))),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    await this.storage.putMealSet(mealSet);
+    await this.storage.enqueue({ entity: 'meal_set', action: 'create', payload: mealSet });
+    this.syncService.sync().catch(() => {});
+    return mealSet;
+  }
+
+  async updateMealSet(id: string, data: Partial<Pick<MealSet, 'name' | 'productIds'>>): Promise<MealSet | null> {
+    const hhId = this.activeHouseholdId() || undefined;
+    const sets = await this.storage.getMealSets(hhId);
+    const existing = sets.find((s) => s.id === id);
+    if (!existing) return null;
+
+    const updated: MealSet = {
+      ...existing,
+      ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+      ...(data.productIds !== undefined
+        ? { productIds: Array.from(new Set(data.productIds.filter((pid) => Boolean(pid)))) }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    await this.storage.putMealSet(updated);
+    await this.storage.enqueue({ entity: 'meal_set', action: 'update', payload: updated });
+    this.syncService.sync().catch(() => {});
+    return updated;
+  }
+
+  async deleteMealSet(id: string): Promise<void> {
+    await this.storage.deleteMealSet(id);
+    await this.storage.enqueue({ entity: 'meal_set', action: 'delete', payload: { id } });
+    this.syncService.sync().catch(() => {});
+  }
+
+  async addMealSetToSlot(
+    mealSet: MealSet,
+    date: string,
+    mealSlot: MealSlot,
+    consumerUserIds?: string[] | null,
+  ): Promise<MealPlanEntry[]> {
+    const hhId = this.activeHouseholdId() || '';
+    const [existingEntries, products] = await Promise.all([
+      this.storage.getMealPlanEntries(hhId || undefined),
+      this.storage.getProducts(hhId || undefined),
+    ]);
+    const validProductIds = new Set(products.map((p) => p.id));
+    const slotEntries = existingEntries.filter((e) => e.date === date && e.mealSlot === mealSlot);
+    const alreadyInSlot = new Set(slotEntries.map((e) => e.productId));
+    let nextSortOrder =
+      slotEntries.length > 0 ? Math.max(...slotEntries.map((e) => e.sortOrder ?? 0)) + 1 : 0;
+
+    const created: MealPlanEntry[] = [];
+    for (const productId of mealSet.productIds) {
+      if (!validProductIds.has(productId) || alreadyInSlot.has(productId)) {
+        continue;
+      }
+      alreadyInSlot.add(productId);
+      const entry = await this.addMealPlanEntry({
+        date,
+        mealSlot,
+        productId,
+        sortOrder: nextSortOrder++,
+        ...(consumerUserIds && consumerUserIds.length > 0 ? { consumerUserIds } : {}),
+      });
+      created.push(entry);
+    }
+    return created;
   }
 
   // Household Food Types & Subjective Per-User Diet Plans (100% Offline-First via IndexedDB + Sync)

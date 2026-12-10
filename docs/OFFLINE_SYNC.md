@@ -33,7 +33,7 @@ Provides native-like mobile and desktop integration:
 
 ## 2. Client-Side Storage Architecture (IndexedDB)
 
-The client initializes an IndexedDB database named `cambusa_offline_v1` (schema version `6`) with the following object stores:
+The client initializes an IndexedDB database named `cambusa_offline_v1` (schema version `7`) with the following object stores:
 
 | Object Store | Key Path | Indexes | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -43,6 +43,7 @@ The client initializes an IndexedDB database named `cambusa_offline_v1` (schema 
 | `shopping_items` | `id` | `householdId`, `shoppingListId`, `storeId` | Cached shopping items |
 | `shopping_lists` | `id` | `householdId` | Cached shopping lists |
 | `meal_plan_entries` | `id` | `householdId`, `date`, `mealSlot`, `productId` | Cached weekly meal planner entries |
+| `meal_sets` | `id` | `householdId` | Cached reusable product sets for one-click meal slot insertion |
 | `diet_plans` | `id` | `householdId`, `userId` | Cached per-user personal diet plans |
 | `diet_plan_rules` | `id` | `householdId`, `userId`, `dietPlanId` | Cached per-user diet plan frequency rules |
 | `stock_history` | `id` | `householdId`, `productId`, `occurredAt` | Cached stock movement history (`purchase`, `consume`, `open`, `move`) |

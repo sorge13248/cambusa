@@ -48,6 +48,7 @@ erDiagram
     Household ||--o{ ShoppingList : "owns"
     Household ||--o{ SavedFilter : "owns"
     Household ||--o{ MealPlanEntry : "plans meals"
+    Household ||--o{ MealSet : "defines meal sets"
     Household ||--o{ SyncTombstone : "tracks deletions"
 
     Product ||--o{ Product : "parent/sub-products"
@@ -363,6 +364,17 @@ User-defined 1-click filter presets for pantry inventory views.
 | `createdAt` | DATETIME | NOT NULL | Creation timestamp |
 | `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
 
+#### `MealSet` (`meal_sets`)
+Reusable named group of products within a household for one-click insertion into any daily meal slot.
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | PRIMARY KEY | Meal set ID |
+| `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household scope |
+| `name` | VARCHAR(120) | NOT NULL | Meal set name (e.g., `Standard Breakfast`) |
+| `productIds` | TEXT (JSON) | NOT NULL, DEFAULT `'[]'` | Ordered JSON array of `Product.id` values belonging to the set |
+| `createdAt` | DATETIME | NOT NULL | Creation timestamp |
+| `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
+
 ---
 
 ### 3.4 Shopping List Entities
@@ -465,6 +477,17 @@ Scheduled food entry for a specific calendar date and meal slot within a househo
 | `createdAt` | DATETIME | NOT NULL | Creation timestamp |
 | `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
 
+#### `MealSet` (`meal_sets`)
+Reusable named group of products within a household for one-click insertion into any daily meal slot.
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | PRIMARY KEY | Meal set ID |
+| `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household scope |
+| `name` | VARCHAR(120) | NOT NULL | Meal set name (e.g., `Standard Breakfast`) |
+| `productIds` | TEXT (JSON) | NOT NULL, DEFAULT `'[]'` | Ordered JSON array of `Product.id` values belonging to the set |
+| `createdAt` | DATETIME | NOT NULL | Creation timestamp |
+| `updatedAt` | DATETIME | NOT NULL | Last update timestamp |
+
 ---
 
 ### 3.6 Offline Synchronization Entities
@@ -476,6 +499,6 @@ Records deletions to reconcile state with disconnected offline clients.
 | `id` | UUID | PRIMARY KEY | Tombstone ID |
 | `householdId` | VARCHAR | INDEX, NOT NULL, FK &rarr; `households(id)` ON DELETE CASCADE | Household scope |
 | `userId` | VARCHAR | INDEX, NULLABLE, DEFAULT NULL | Optional owner user ID for per-user entity deletions (`diet_plan`, `diet_plan_rule`); `NULL` for household-wide deletions |
-| `entityType` | VARCHAR | NOT NULL | Entity name (`product`, `stock_item`, `shopping_item`, `shopping_list`, `meal_plan_entry`, `food_type`, `diet_plan`, `diet_plan_rule`, `store`) |
+| `entityType` | VARCHAR | NOT NULL | Entity name (`product`, `stock_item`, `shopping_item`, `shopping_list`, `meal_plan_entry`, `meal_set`, `food_type`, `diet_plan`, `diet_plan_rule`, `store`) |
 | `entityId` | VARCHAR | NOT NULL | ID of deleted entity |
 | `deletedAt` | DATETIME | INDEX, NOT NULL | Timestamp of deletion |

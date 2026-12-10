@@ -6,6 +6,7 @@ import {
   FoodType,
   Location,
   MealPlanEntry,
+  MealSet,
   NextResponseDto,
   Product,
   ProductCustomField,
@@ -29,6 +30,7 @@ export interface SyncQueueItem {
     | 'shopping_item'
     | 'shopping_list'
     | 'meal_plan_entry'
+    | 'meal_set'
     | 'diet_plan'
     | 'diet_plan_rule'
     | 'catalog'
@@ -39,7 +41,7 @@ export interface SyncQueueItem {
 }
 
 const DB_NAME = 'cambusa_offline_v1';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 const STORE_PRODUCTS = 'products';
 const STORE_PRODUCT_RATINGS = 'product_ratings';
@@ -48,6 +50,7 @@ const STORE_STOCK_HISTORY = 'stock_history';
 const STORE_SHOPPING = 'shopping_items';
 const STORE_SHOPPING_LISTS = 'shopping_lists';
 const STORE_MEAL_PLAN = 'meal_plan_entries';
+const STORE_MEAL_SETS = 'meal_sets';
 const STORE_DIET_PLANS = 'diet_plans';
 const STORE_DIET_PLAN_RULES = 'diet_plan_rules';
 const STORE_QUEUE = 'sync_queue';
@@ -64,6 +67,7 @@ export class OfflineStorageService {
     shopping: new Map<string, ShoppingListItem>(),
     shoppingLists: new Map<string, ShoppingList>(),
     mealPlanEntries: new Map<string, MealPlanEntry>(),
+    mealSets: new Map<string, MealSet>(),
     dietPlans: new Map<string, DietPlan>(),
     dietPlanRules: new Map<string, DietPlanRule>(),
     catalogs: new Map<
@@ -112,6 +116,9 @@ export class OfflineStorageService {
             }
             if (!db.objectStoreNames.contains(STORE_MEAL_PLAN)) {
               db.createObjectStore(STORE_MEAL_PLAN, { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains(STORE_MEAL_SETS)) {
+              db.createObjectStore(STORE_MEAL_SETS, { keyPath: 'id' });
             }
             if (!db.objectStoreNames.contains(STORE_DIET_PLANS)) {
               db.createObjectStore(STORE_DIET_PLANS, { keyPath: 'id' });
@@ -855,6 +862,7 @@ export class OfflineStorageService {
     this.memoryStore.shopping.clear();
     this.memoryStore.shoppingLists.clear();
     this.memoryStore.mealPlanEntries.clear();
+    this.memoryStore.mealSets.clear();
     this.memoryStore.dietPlans.clear();
     this.memoryStore.dietPlanRules.clear();
     this.memoryStore.catalogs.clear();
@@ -874,6 +882,7 @@ export class OfflineStorageService {
         STORE_SHOPPING,
         STORE_SHOPPING_LISTS,
         STORE_MEAL_PLAN,
+        STORE_MEAL_SETS,
         STORE_DIET_PLANS,
         STORE_DIET_PLAN_RULES,
         STORE_QUEUE,
@@ -1080,6 +1089,77 @@ export class OfflineStorageService {
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_MEAL_PLAN, 'readwrite');
       tx.objectStore(STORE_MEAL_PLAN).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  // Meal Sets
+  async getMealSets(householdId?: string): Promise<MealSet[]> {
+    const db = await this.getDB();
+    if (!db) {
+      const all = Array.from(this.memoryStore.mealSets.values());
+      const filtered = householdId ? all.filter((s) => s.householdId === householdId) : all;
+      return filtered.sort(compareByName);
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_MEAL_SETS, 'readonly');
+      const req = tx.objectStore(STORE_MEAL_SETS).getAll();
+      req.onsuccess = () => {
+        const list: MealSet[] = req.result || [];
+        const filtered = householdId ? list.filter((s) => s.householdId === householdId) : list;
+        resolve(filtered.sort(compareByName));
+      };
+      req.onerror = () => resolve([]);
+    });
+  }
+
+  async putMealSet(mealSet: MealSet): Promise<void> {
+    const db = await this.getDB();
+    if (!db) {
+      this.memoryStore.mealSets.set(mealSet.id, mealSet);
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_MEAL_SETS, 'readwrite');
+      tx.objectStore(STORE_MEAL_SETS).put(mealSet);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async saveMealSets(mealSets: MealSet[]): Promise<void> {
+    const db = await this.getDB();
+    if (!db) {
+      for (const s of mealSets) {
+        this.memoryStore.mealSets.set(s.id, s);
+      }
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_MEAL_SETS, 'readwrite');
+      const store = tx.objectStore(STORE_MEAL_SETS);
+      for (const s of mealSets) {
+        store.put(s);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async deleteMealSet(id: string): Promise<void> {
+    const db = await this.getDB();
+    if (!db) {
+      this.memoryStore.mealSets.delete(id);
+      return;
+    }
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_MEAL_SETS, 'readwrite');
+      tx.objectStore(STORE_MEAL_SETS).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });
