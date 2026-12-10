@@ -206,6 +206,9 @@ export class SyncService {
           mealPlanEntries: queue
             .filter((q) => q.entity === 'meal_plan_entry' && q.action !== 'delete')
             .map((q) => q.payload),
+          mealSets: queue
+            .filter((q) => q.entity === 'meal_set' && q.action !== 'delete')
+            .map((q) => q.payload),
           dietPlans: queue
             .filter((q) => q.entity === 'diet_plan' && q.action !== 'delete')
             .map((q) => q.payload),
@@ -262,6 +265,8 @@ export class SyncService {
             await this.storage.deleteShoppingList(id);
           } else if (type === 'meal_plan_entry') {
             await this.storage.deleteMealPlanEntry(id);
+          } else if (type === 'meal_set') {
+            await this.storage.deleteMealSet(id);
           } else if (type === 'diet_plan') {
             await this.storage.deleteDietPlan(id);
           } else if (type === 'diet_plan_rule') {
@@ -398,6 +403,10 @@ export class SyncService {
     }
     if (serverChanges.mealPlanEntries && serverChanges.mealPlanEntries.length > 0) {
       await this.storage.saveMealPlanEntries(serverChanges.mealPlanEntries);
+      hasChanges = true;
+    }
+    if (serverChanges.mealSets && serverChanges.mealSets.length > 0) {
+      await this.storage.saveMealSets(serverChanges.mealSets);
       hasChanges = true;
     }
     if (serverChanges.dietPlans && serverChanges.dietPlans.length > 0) {

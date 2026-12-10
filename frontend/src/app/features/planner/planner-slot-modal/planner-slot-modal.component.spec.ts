@@ -27,6 +27,10 @@ describe('PlannerSlotModalComponent', () => {
     }),
     consumeStock: vi.fn().mockResolvedValue({ consumed: true, remaining: 1 }),
     deleteMealPlanEntry: vi.fn().mockResolvedValue(undefined),
+    addMealSetToSlot: vi.fn().mockResolvedValue([
+      { id: 'mp-set-1', householdId: 'h1', date: '2026-11-25', mealSlot: 'lunch', productId: 'p2', userId: 'u1', sortOrder: 1 },
+      { id: 'mp-set-2', householdId: 'h1', date: '2026-11-25', mealSlot: 'lunch', productId: 'p3', userId: 'u1', sortOrder: 2 },
+    ]),
     getStores: vi.fn().mockResolvedValue([]),
   };
 
@@ -137,5 +141,26 @@ describe('PlannerSlotModalComponent', () => {
 
     config.data.onEntryRemoved('mp1');
     expect(component.entries().map((e) => e.id)).toEqual(['mp2']);
+  });
+
+  it('should apply a meal set to the slot and register undo', async () => {
+    const mealSet = {
+      id: 'set-1',
+      householdId: 'h1',
+      name: 'Standard Lunch',
+      productIds: ['p2', 'p3'],
+    };
+
+    await component.applyMealSet(mealSet);
+
+    expect(mockApi.addMealSetToSlot).toHaveBeenCalledWith(mealSet, '2026-11-25', 'lunch');
+    expect(component.entries().map((e) => e.id)).toEqual(['mp1', 'mp-set-1', 'mp-set-2']);
+    expect(mockUndo.register).toHaveBeenCalledTimes(1);
+
+    const undoArg = mockUndo.register.mock.calls[0][0] as { onUndo: () => Promise<void> };
+    await undoArg.onUndo();
+    expect(mockApi.deleteMealPlanEntry).toHaveBeenCalledWith('mp-set-1');
+    expect(mockApi.deleteMealPlanEntry).toHaveBeenCalledWith('mp-set-2');
+    expect(component.entries().map((e) => e.id)).toEqual(['mp1']);
   });
 });

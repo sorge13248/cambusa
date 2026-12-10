@@ -21,6 +21,7 @@ export * from './shopping-list.entity.js';
 export * from './shopping-list-item.entity.js';
 export * from './saved-filter.entity.js';
 export * from './meal-plan-entry.entity.js';
+export * from './meal-set.entity.js';
 export * from './sync-tombstone.entity.js';
 export * from './api-key.entity.js';
 export * from './user-settings.entity.js';

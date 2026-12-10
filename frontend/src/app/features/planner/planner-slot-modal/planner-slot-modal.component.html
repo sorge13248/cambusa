@@ -44,6 +44,31 @@
       </div>
     }
 
+    @if (mealSets().length > 0) {
+      <div class="meal-sets-quick-bar">
+        <div class="quick-bar-header">
+          <span class="quick-bar-label">
+            <svg lucideLayers [size]="13"></svg> Quick Add Meal Set:
+          </span>
+          <button type="button" class="quick-bar-manage" (click)="openMealSetsModal(false)">Manage</button>
+        </div>
+        <div class="quick-bar-chips">
+          @for (ms of mealSets(); track ms.id) {
+            <button
+              type="button"
+              class="meal-set-quick-chip"
+              [disabled]="isApplyingSet()"
+              (click)="applyMealSet(ms)"
+              [title]="'Insert all products from ' + ms.name"
+            >
+              <span>+ {{ ms.name }}</span>
+              <span class="chip-count">({{ ms.productIds.length }})</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+
     @if (foodItems().length === 0) {
       <div class="empty-slot">
         <p>No foods planned for {{ data.mealSlotLabel }} yet.</p>
@@ -162,6 +187,16 @@
   </div>
 
   <div class="modal-footer">
+    @if (foodItems().length > 0) {
+      <button
+        type="button"
+        class="btn btn-secondary"
+        (click)="openMealSetsModal(true)"
+        title="Save the current products in this slot as a reusable Meal Set"
+      >
+        <svg lucideLayers [size]="15"></svg> Save as Meal Set
+      </button>
+    }
     <button type="button" class="btn btn-primary" (click)="openProductPicker()">
       <svg lucidePlus [size]="16"></svg> Add Food
     </button>

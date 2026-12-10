@@ -14,6 +14,7 @@ import {
   FoodType,
   Location,
   MealPlanEntry,
+  MealSet,
   Product,
   ProductCustomField,
   ProductGroup,
@@ -81,6 +82,9 @@ export class SyncService {
     @Optional()
     @InjectRepository(DietPlanRule)
     private readonly dietPlanRulesRepository?: Repository<DietPlanRule>,
+    @Optional()
+    @InjectRepository(MealSet)
+    private readonly mealSetsRepository?: Repository<MealSet>,
   ) {}
 
   async sync(householdId: string, payload: SyncPayloadDto, currentUserId?: string): Promise<SyncResponseDto> {
@@ -369,6 +373,31 @@ export class SyncService {
       }
     }
 
+    if (changes.mealSets && this.mealSetsRepository) {
+      for (const ms of changes.mealSets) {
+        if (!ms.id || !ms.name) continue;
+        const normalizedProductIds = Array.isArray(ms.productIds)
+          ? ms.productIds.filter((pid): pid is string => typeof pid === 'string' && pid.length > 0)
+          : [];
+        const existing = await this.mealSetsRepository.findOne({ where: { id: ms.id, householdId } });
+        if (existing) {
+          Object.assign(existing, ms, {
+            householdId,
+            productIds: normalizedProductIds,
+          });
+          await this.mealSetsRepository.save(existing);
+        } else {
+          await this.mealSetsRepository.save(
+            this.mealSetsRepository.create({
+              ...ms,
+              householdId,
+              productIds: normalizedProductIds,
+            }),
+          );
+        }
+      }
+    }
+
     if (changes.dietPlans && this.dietPlansRepository && currentUserId) {
       for (const dp of changes.dietPlans) {
         if (!dp.id || !dp.name) continue;
@@ -540,6 +569,8 @@ export class SyncService {
           await this.dietPlanRulesRepository.delete({ id, householdId, userId: currentUserId });
         } else if (entityType === 'meal_plan_entry' && this.mealPlanRepository) {
           await this.mealPlanRepository.delete({ id, householdId });
+        } else if (entityType === 'meal_set' && this.mealSetsRepository) {
+          await this.mealSetsRepository.delete({ id, householdId });
         } else if (entityType === 'stock_history' && this.stockHistoryRepository) {
           await this.stockHistoryRepository.delete({ id, householdId });
         }
@@ -615,6 +646,9 @@ export class SyncService {
           order: { date: 'ASC', sortOrder: 'ASC', createdAt: 'ASC' },
         })
       : [];
+    const serverMealSets = this.mealSetsRepository
+      ? (await this.mealSetsRepository.find({ where: filter('meal_set') })).sort(compareByName)
+      : [];
     const userFilter = () => {
       if (!currentUserId) return null;
       if (!effectiveSince) return { householdId, userId: currentUserId };
@@ -659,6 +693,7 @@ export class SyncService {
         shoppingListItems: serverShoppingItems,
         shoppingLists: serverShoppingLists,
         mealPlanEntries: serverMealPlanEntries,
+        mealSets: serverMealSets,
         dietPlans: serverDietPlans,
         dietPlanRules: serverDietPlanRules,
         catalogs: {
