@@ -5,14 +5,11 @@ import { FormsModule } from '@angular/forms';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { firstValueFrom, Subscription } from 'rxjs';
 import {
-  LucideAlertCircle,
   LucideAlertTriangle,
-  LucideClock,
   LucideHistory,
   LucideInfo,
   LucidePackage,
   LucidePencil,
-  LucideRotateCw,
   LucideShoppingCart,
   LucideUtensils,
   LucideX,
@@ -31,6 +28,7 @@ import { StockItemEditorModalComponent } from '../stock-item-editor-modal/stock-
 import { CheckboxComponent } from '../../../shared/components/checkbox/checkbox.component.js';
 import { NumberStepperComponent } from '../../../shared/components/number-stepper/number-stepper.component.js';
 import { ShoppingAddModalComponent } from '../../shopping/shopping-add-modal/shopping-add-modal.component.js';
+import { MealieRecipesCardComponent } from '../../../shared/components/mealie-recipes-card/mealie-recipes-card.component.js';
 
 export interface PantryActionModalData {
   product: Product;
@@ -55,14 +53,12 @@ export type ActionType = 'none' | 'consume' | 'purchase' | 'move';
     QuickDateModifierComponent,
     LocalDatePipe,
     StockPurchaseFormComponent,
-    LucideAlertCircle,
+    MealieRecipesCardComponent,
     LucideAlertTriangle,
-    LucideClock,
     LucideHistory,
     LucideInfo,
     LucidePackage,
     LucidePencil,
-    LucideRotateCw,
     LucideShoppingCart,
     LucideUtensils,
     LucideX,

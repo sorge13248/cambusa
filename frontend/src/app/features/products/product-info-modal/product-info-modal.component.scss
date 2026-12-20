@@ -3,6 +3,16 @@
   width: min(860px, 94vw);
   max-width: 860px;
   box-sizing: border-box;
+
+  &.is-page {
+    width: 100%;
+    max-width: 100%;
+
+    app-product-detail-view {
+      width: 100%;
+      max-width: 100%;
+    }
+  }
 }
 
 .product-info-shell {
@@ -18,6 +28,12 @@
   box-shadow: var(--glass-modal-shadow, 0 25px 50px -12px rgba(0, 0, 0, 0.55));
   border: 1px solid var(--glass-modal-border, #334155);
   overflow: hidden;
+
+  &.is-page {
+    max-height: none;
+    overflow: visible;
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.4);
+  }
 }
 
 /* Top Bar */
@@ -123,6 +139,18 @@
     height: 32px;
     padding: 0 12px;
     white-space: nowrap;
+
+    &.is-copied {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+
+    &.is-error {
+      border-color: rgba(248, 113, 113, 0.55);
+      background: rgba(248, 113, 113, 0.14);
+      color: #fca5a5;
+    }
   }
 
   .topbar-icon-btn {
@@ -471,22 +499,6 @@
   gap: 10px;
 }
 
-.barcode-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.barcode-pill {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.82rem;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border, #334155);
-  color: var(--text-primary, #f8fafc);
-}
-
 .store-info-list {
   display: flex;
   flex-direction: column;
@@ -531,52 +543,6 @@
   .store-price {
     background: rgba(16, 185, 129, 0.14);
     color: #6ee7b7;
-  }
-}
-
-.mealie-group {
-  & + .mealie-group {
-    margin-top: 12px;
-  }
-
-  h4 {
-    margin: 0 0 8px;
-    font-size: 0.8rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-secondary, #94a3b8);
-  }
-}
-
-.mealie-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mealie-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border, #334155);
-
-  &.inherited {
-    opacity: 0.85;
-    border-style: dashed;
-  }
-
-  .inherited-tag {
-    font-size: 0.7rem;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: rgba(59, 130, 246, 0.18);
-    color: #93c5fd;
   }
 }
 

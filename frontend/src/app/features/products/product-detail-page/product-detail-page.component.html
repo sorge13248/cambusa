@@ -1,0 +1,26 @@
+<div class="product-detail-page">
+  <div class="page-back-bar">
+    <a routerLink="/products" class="btn btn-secondary btn-sm back-link">
+      <svg lucideArrowLeft [size]="14"></svg>
+      <span>Back to Products</span>
+    </a>
+  </div>
+
+  @if (isLoading()) {
+    <div class="state-card">
+      <p>Loading product details...</p>
+    </div>
+  } @else if (notFound()) {
+    <div class="state-card state-error">
+      <h2>Product not found</h2>
+      <p>The product you are looking for does not exist or is not available in the active household.</p>
+      <a routerLink="/products" class="btn btn-primary btn-sm">Go to Products</a>
+    </div>
+  } @else if (modalData(); as data) {
+    <app-product-info-modal
+      [data]="data"
+      [isPage]="true"
+      (saved)="onProductSaved($event)"
+    />
+  }
+</div>

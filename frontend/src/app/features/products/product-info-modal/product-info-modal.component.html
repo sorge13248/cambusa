@@ -5,7 +5,13 @@
     (cancelled)="onEditCancelled()"
   />
 } @else {
-  <div class="product-info-shell" role="dialog" aria-modal="true" [attr.aria-label]="product()?.name || 'Product Details'">
+  <div
+    class="product-info-shell"
+    [class.is-page]="isPage()"
+    [attr.role]="isPage() ? 'region' : 'dialog'"
+    [attr.aria-modal]="isPage() ? null : 'true'"
+    [attr.aria-label]="product()?.name || 'Product Details'"
+  >
     <!-- Top Bar -->
     <div class="info-topbar">
       <div class="topbar-badges">
@@ -24,76 +30,55 @@
       </div>
 
       <div class="topbar-actions">
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm topbar-btn btn-relations"
-          (click)="openRelationsModal()"
-          title="Product relations"
-          aria-label="Product relations"
-        >
-          <svg lucideNetwork [size]="14"></svg>
-          <span>Relations</span>
-        </button>
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm topbar-btn btn-stock"
-          (click)="openStockModal()"
-          title="Product stock"
-          aria-label="Product stock"
-        >
-          <svg lucidePackage [size]="14"></svg>
-          <span>Stock</span>
-        </button>
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm topbar-btn btn-history"
-          (click)="openHistoryModal()"
-          title="Product history"
-          aria-label="Product history"
-        >
-          <svg lucideHistory [size]="14"></svg>
-          <span>History</span>
-        </button>
-        @if (product()) {
+        @for (action of topbarActions(); track action.id) {
           <button
             type="button"
-            class="btn btn-secondary btn-sm topbar-btn btn-add-to-shopping"
-            (click)="openAddToShoppingList()"
-            title="Add to shopping list"
-            aria-label="Add to shopping list"
+            class="btn btn-secondary btn-sm topbar-btn"
+            [class]="action.cssClass"
+            (click)="onTopbarAction(action.id)"
+            [title]="action.title"
+            [attr.aria-label]="action.ariaLabel"
           >
-            <svg lucideShoppingCart [size]="14"></svg>
-            <span>Add to shopping list</span>
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm topbar-btn btn-duplicate-product"
-            (click)="duplicateProduct()"
-            title="Duplicate product"
-            aria-label="Duplicate product"
-          >
-            <svg lucideCopy [size]="14"></svg>
-            <span>Duplicate</span>
+            @switch (action.id) {
+              @case ('relations') {
+                <svg lucideNetwork [size]="14"></svg>
+              }
+              @case ('stock') {
+                <svg lucidePackage [size]="14"></svg>
+              }
+              @case ('history') {
+                <svg lucideHistory [size]="14"></svg>
+              }
+              @case ('addToShopping') {
+                <svg lucideShoppingCart [size]="14"></svg>
+              }
+              @case ('duplicate') {
+                <svg lucideCopy [size]="14"></svg>
+              }
+              @case ('share') {
+                @if (shareState() === 'copied') {
+                  <svg lucideCheck [size]="14"></svg>
+                } @else {
+                  <svg lucideShare2 [size]="14"></svg>
+                }
+              }
+              @case ('edit') {
+                <svg lucidePencil [size]="14"></svg>
+              }
+            }
+            <span>{{ action.label }}</span>
           </button>
         }
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm topbar-btn btn-switch-edit"
-          (click)="switchToEdit()"
-          title="Edit product"
-          aria-label="Edit product"
-        >
-          <svg lucidePencil [size]="14"></svg>
-          <span>Edit</span>
-        </button>
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm topbar-icon-btn modal-close-btn"
-          (click)="close()"
-          aria-label="Close dialog"
-        >
-          <svg lucideX [size]="14"></svg>
-        </button>
+        @if (!isPage()) {
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm topbar-icon-btn modal-close-btn"
+            (click)="close()"
+            aria-label="Close dialog"
+          >
+            <svg lucideX [size]="14"></svg>
+          </button>
+        }
       </div>
     </div>
 
@@ -373,28 +358,12 @@
 
       <!-- Minor Sections (Collapsed by default, hidden if unpopulated) -->
       @if (
-        barcodes().length > 0 ||
         configuredStores().length > 0 ||
         hasMealieLinks() ||
         shouldCollapseCustomFields() ||
         showOtherMembersRatings()
       ) {
         <div class="minor-sections">
-          @if (barcodes().length > 0) {
-            <app-collapsible-section
-              title="Barcodes & EAN/UPC"
-              lucideIcon="tag"
-              [badge]="barcodes().length + (barcodes().length === 1 ? ' barcode' : ' barcodes')"
-              [(expanded)]="minorSections.barcodes"
-            >
-              <div class="barcode-pills">
-                @for (bc of barcodes(); track bc) {
-                  <span class="barcode-pill">{{ bc }}</span>
-                }
-              </div>
-            </app-collapsible-section>
-          }
-
           @if (configuredStores().length > 0) {
             <app-collapsible-section
               title="Store Aisles & Prices"
@@ -433,47 +402,17 @@
               [badge]="mealieBadge()"
               [(expanded)]="minorSections.mealie"
             >
-              @if (linkedFoods().length > 0 || inheritedFoods().length > 0) {
-                <div class="mealie-group">
-                  <h4>Linked Foods</h4>
-                  <div class="mealie-pills">
-                    @for (food of linkedFoods(); track food.id) {
-                      <span class="mealie-pill">
-                        <svg lucideUtensils [size]="13"></svg>
-                        <span>{{ food.name }}</span>
-                      </span>
-                    }
-                    @for (food of inheritedFoods(); track food.id) {
-                      <span class="mealie-pill inherited" title="Inherited from parent product">
-                        <svg lucideUtensils [size]="13"></svg>
-                        <span>{{ food.name }}</span>
-                        <span class="inherited-tag">Inherited</span>
-                      </span>
-                    }
-                  </div>
-                </div>
-              }
-
-              @if (linkedRecipes().length > 0 || inheritedRecipes().length > 0) {
-                <div class="mealie-group">
-                  <h4>Linked Recipes</h4>
-                  <div class="mealie-pills">
-                    @for (rec of linkedRecipes(); track rec.id) {
-                      <span class="mealie-pill">
-                        <svg lucideBookOpen [size]="13"></svg>
-                        <span>{{ rec.name }}</span>
-                      </span>
-                    }
-                    @for (rec of inheritedRecipes(); track rec.id) {
-                      <span class="mealie-pill inherited" title="Inherited from parent product">
-                        <svg lucideBookOpen [size]="13"></svg>
-                        <span>{{ rec.name }}</span>
-                        <span class="inherited-tag">Inherited</span>
-                      </span>
-                    }
-                  </div>
-                </div>
-              }
+              <app-mealie-recipes-card
+                [recipes]="mealieRecipes()"
+                [foods]="mealieFoods()"
+                [mealieUrl]="mealieUrl()"
+                [isLoading]="isLoadingMealie()"
+                [isRefreshing]="isRefreshingMealie()"
+                [error]="mealieError()"
+                [showHeader]="false"
+                [embedded]="true"
+                (refreshRequested)="loadMealieRecipes(true)"
+              />
             </app-collapsible-section>
           }
 

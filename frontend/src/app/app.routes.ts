@@ -54,6 +54,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/products/products.component.js').then((m) => m.ProductsComponent)
   },
   {
+    path: 'products/:id',
+    title: 'Product Details',
+    canActivate: [authGuard],
+    data: { showQuickActions: true },
+    loadComponent: () => import('./features/products/product-detail-page/product-detail-page.component.js').then((m) => m.ProductDetailPageComponent)
+  },
+  {
     path: 'stores',
     redirectTo: 'profile'
   },

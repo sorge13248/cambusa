@@ -1,0 +1,102 @@
+<div class="mealie-pantry-card" [class.embedded]="embedded()">
+  @if (showHeader()) {
+    <div class="mealie-card-header">
+      <div class="header-left">
+        <h5><svg lucideUtensils [size]="15"></svg> Mealie Recipes &amp; Foods</h5>
+        @if (recipes().length > 0) {
+          <span class="badge-count">{{ recipes().length }} recipes</span>
+        }
+      </div>
+      <button
+        type="button"
+        class="btn-refresh-mealie"
+        [disabled]="isLoading() || isRefreshing()"
+        (click)="onRefresh()"
+        title="Force refresh recipes directly from Mealie"
+        aria-label="Force refresh recipes directly from Mealie"
+      >
+        <span class="refresh-icon" [class.spinning]="isRefreshing()">
+          <svg lucideRotateCw [size]="15"></svg>
+        </span>
+      </button>
+    </div>
+  } @else {
+    <div class="mealie-toolbar">
+      <button
+        type="button"
+        class="btn-refresh-mealie"
+        [disabled]="isLoading() || isRefreshing()"
+        (click)="onRefresh()"
+        title="Force refresh recipes directly from Mealie"
+        aria-label="Force refresh recipes directly from Mealie"
+      >
+        <span class="refresh-icon" [class.spinning]="isRefreshing()">
+          <svg lucideRotateCw [size]="14"></svg>
+        </span>
+        <span>Refresh</span>
+      </button>
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="mealie-loading">
+      <span class="spinner">⏳</span> Checking Mealie recipes...
+    </div>
+  } @else if (error()) {
+    <div class="mealie-alert-error">
+      <svg lucideAlertCircle [size]="14"></svg> {{ error() }}
+    </div>
+  } @else {
+    <!-- Recipes Subsection: max 3 per row -->
+    <div class="mealie-recipes-section">
+      <span class="section-label">Recipes</span>
+      @if (recipes().length === 0) {
+        <p class="empty-hint">No recipes found for this product on Mealie.</p>
+      } @else {
+        <div class="recipes-grid">
+          @for (recipe of recipes(); track recipe.id) {
+            <div
+              class="recipe-card"
+              (click)="openRecipe(recipe.slug)"
+              title="Open recipe on Mealie in a new tab"
+            >
+              <div class="recipe-thumb-box">
+                @if (recipe.imageUrl) {
+                  <img [src]="recipe.imageUrl" [alt]="recipe.name" class="recipe-img" loading="lazy" />
+                } @else {
+                  <div class="recipe-placeholder"><svg lucideUtensils [size]="24"></svg></div>
+                }
+              </div>
+              <div class="recipe-meta">
+                <span class="recipe-title">{{ recipe.name }}</span>
+                @if (recipe.totalTime) {
+                  <span class="recipe-time"><svg lucideClock [size]="12"></svg> {{ recipe.totalTime }}</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Foods Subsection: links to ENDPOINT/g/home?foods=UUID -->
+    @if (foods().length > 0) {
+      <div class="mealie-foods-section">
+        <span class="section-label">Foods</span>
+        <div class="foods-chips-row">
+          @for (food of foods(); track food.id) {
+            <a
+              [href]="getMealieFoodUrl(food.id)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="food-link-pill"
+              title="View all recipes for this food on Mealie"
+            >
+              <svg lucideUtensils [size]="12"></svg> {{ food.name }} ↗
+            </a>
+          }
+        </div>
+      </div>
+    }
+  }
+</div>

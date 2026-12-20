@@ -1,12 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
-import { Subscription } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
 import {
   LucideArchive,
-  LucideBookOpen,
+  LucideCheck,
   LucideChevronRight,
   LucideClock,
   LucideCopy,
@@ -18,11 +18,11 @@ import {
   LucidePackage,
   LucidePencil,
   LucideScale,
+  LucideShare2,
   LucideShoppingCart,
   LucideSlidersHorizontal,
   LucideSnowflake,
   LucideStore,
-  LucideUtensils,
   LucideX,
 } from '@lucide/angular';
 import {
@@ -30,6 +30,7 @@ import {
   Location,
   MealieLinkedFood,
   MealieLinkedRecipe,
+  MealieRecipeSummary,
   Product,
   ProductCustomField,
   ProductMemberRatingDto,
@@ -43,6 +44,7 @@ import { ApiService } from '../../../core/api.service.js';
 import { SyncService } from '../../../core/sync.service.js';
 import { compareByNumericOrder } from '../../../core/sorting.utils.js';
 import { CollapsibleSectionComponent } from '../../../shared/components/collapsible-section/collapsible-section.component.js';
+import { MealieRecipesCardComponent } from '../../../shared/components/mealie-recipes-card/mealie-recipes-card.component.js';
 import { StarRatingComponent } from '../../../shared/components/star-rating/star-rating.component.js';
 import {
   PhotoItem,
@@ -50,7 +52,14 @@ import {
   ProductEditorModalData,
 } from '../product-detail-view/product-detail-view.component.js';
 import { ProductStockModalComponent } from '../product-stock-modal/product-stock-modal.component.js';
+import { ProductEditorModalComponent } from '../product-editor-modal/product-editor-modal.component.js';
 import { ShoppingAddModalComponent } from '../../shopping/shopping-add-modal/shopping-add-modal.component.js';
+import {
+  buildProductInfoActions,
+  buildProductInfoShareUrl,
+  ProductInfoActionDefinition,
+  ProductInfoActionId,
+} from './product-info-actions.js';
 
 export type ProductInfoModalData = ProductEditorModalData;
 
@@ -70,9 +79,10 @@ export interface ConfiguredStoreInfo {
     FormsModule,
     ProductDetailViewComponent,
     CollapsibleSectionComponent,
+    MealieRecipesCardComponent,
     StarRatingComponent,
     LucideArchive,
-    LucideBookOpen,
+    LucideCheck,
     LucideChevronRight,
     LucideClock,
     LucideCopy,
@@ -84,29 +94,53 @@ export interface ConfiguredStoreInfo {
     LucidePackage,
     LucidePencil,
     LucideScale,
+    LucideShare2,
     LucideShoppingCart,
     LucideSlidersHorizontal,
     LucideSnowflake,
     LucideStore,
-    LucideUtensils,
     LucideX,
   ],
   templateUrl: './product-info-modal.component.html',
   styleUrl: './product-info-modal.component.scss',
+  host: {
+    '[class.is-page]': 'isPage()',
+  },
 })
 export class ProductInfoModalComponent implements OnInit, OnDestroy {
-  private readonly rawData = inject<ProductInfoModalData>(DIALOG_DATA);
-  private readonly dialogRef = inject(DialogRef);
+  private readonly rawData = inject<ProductInfoModalData | null>(DIALOG_DATA, { optional: true });
+  private readonly dialogRef = inject(DialogRef, { optional: true });
   private readonly dialog = inject(Dialog);
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly syncService = inject(SyncService, { optional: true });
   readonly detailView = viewChild(ProductDetailViewComponent);
 
+  readonly data = input<ProductInfoModalData | null>(null);
+  readonly isPage = input<boolean>(false);
+  readonly saved = output<{ product: Product; isNew: boolean }>();
+  readonly closed = output<void>();
+
   private lastSyncCounter = 0;
+  private lastLoadedProductId: string | null = null;
+  private shareResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.lastSyncCounter = this.syncService?.onSyncCompleted() ?? 0;
+
+    effect(() => {
+      const inputData = this.data();
+      if (inputData) {
+        const nextProductId = inputData.product?.id ?? null;
+        this.modalData.set(inputData);
+        if (nextProductId !== this.lastLoadedProductId) {
+          this.mode.set('info');
+          this.isDuplicating.set(false);
+          this.loadInfoMetadata();
+        }
+      }
+    });
+
     effect(() => {
       const syncCounter = this.syncService?.onSyncCompleted() ?? 0;
       if (syncCounter > this.lastSyncCounter) {
@@ -125,7 +159,23 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
 
   readonly mode = signal<'info' | 'edit'>('info');
   readonly isDuplicating = signal<boolean>(false);
-  readonly modalData = signal<ProductInfoModalData>(this.rawData);
+  readonly shareState = signal<'idle' | 'copied' | 'error'>('idle');
+  readonly modalData = signal<ProductInfoModalData>(
+    this.rawData ?? {
+      product: null,
+      allProducts: [],
+      productGroups: [],
+      locations: [],
+      units: [],
+      stores: [],
+    },
+  );
+  readonly topbarActions = computed<ProductInfoActionDefinition[]>(() =>
+    buildProductInfoActions({
+      hasProduct: !!this.product(),
+      shareState: this.shareState(),
+    }),
+  );
   readonly editorData = computed<ProductEditorModalData>(() => {
     const base = this.modalData();
     if (this.isDuplicating() && base.product) {
@@ -151,7 +201,6 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
 
   // Minor collapsible sections (collapsed by default)
   readonly minorSections = {
-    barcodes: false,
     stores: false,
     mealie: false,
     customFields: false,
@@ -160,6 +209,12 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
 
   // Async metadata state
   readonly isMealieConfigured = signal<boolean>(false);
+  readonly mealieUrl = signal<string>('');
+  readonly mealieRecipes = signal<MealieRecipeSummary[]>([]);
+  readonly mealieFoods = signal<MealieLinkedFood[]>([]);
+  readonly isLoadingMealie = signal<boolean>(false);
+  readonly isRefreshingMealie = signal<boolean>(false);
+  readonly mealieError = signal<string | null>(null);
   readonly productStores = signal<ProductStore[]>([]);
   readonly customFieldDefinitions = signal<ProductCustomField[]>([]);
   readonly foodTypes = signal<FoodType[]>([]);
@@ -305,12 +360,6 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
       (this.filledCustomFields().length > 0 && !this.shouldCollapseCustomFields()),
   );
 
-  readonly barcodes = computed<string[]>(() => {
-    const list = this.product()?.barcodes;
-    if (!list || !Array.isArray(list)) return [];
-    return list.filter((b) => !!b?.trim());
-  });
-
   readonly configuredStores = computed<ConfiguredStoreInfo[]>(() => {
     const storeMap = new Map(this.modalData().stores.map((s) => [s.id, s.name]));
     const items: ConfiguredStoreInfo[] = [];
@@ -392,13 +441,19 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   readonly hasMealieLinks = computed<boolean>(
     () =>
       this.isMealieConfigured() &&
-      (this.linkedFoods().length > 0 ||
+      (this.mealieRecipes().length > 0 ||
+        this.mealieFoods().length > 0 ||
+        this.linkedFoods().length > 0 ||
         this.linkedRecipes().length > 0 ||
         this.inheritedFoods().length > 0 ||
         this.inheritedRecipes().length > 0),
   );
 
   readonly mealieBadge = computed<string>(() => {
+    const recipeCount = this.mealieRecipes().length;
+    if (recipeCount > 0) {
+      return `${recipeCount} ${recipeCount === 1 ? 'recipe' : 'recipes'}`;
+    }
     const directCount = this.linkedFoods().length + this.linkedRecipes().length;
     const inheritedCount = this.inheritedFoods().length + this.inheritedRecipes().length;
     if (directCount === 0 && inheritedCount === 0) return '';
@@ -423,31 +478,43 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
-    this.loadInfoMetadata();
+    if (!this.data()) {
+      this.loadInfoMetadata();
+    }
 
-    this.subs.add(
-      this.dialogRef.backdropClick.subscribe(() => {
-        this.handleDismiss();
-      }),
-    );
-
-    this.subs.add(
-      this.dialogRef.keydownEvents.subscribe((e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
+    if (this.dialogRef) {
+      this.subs.add(
+        this.dialogRef.backdropClick.subscribe(() => {
           this.handleDismiss();
-        }
-      }),
-    );
+        }),
+      );
+
+      this.subs.add(
+        this.dialogRef.keydownEvents.subscribe((e: KeyboardEvent) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            this.handleDismiss();
+          }
+        }),
+      );
+    }
   }
 
   ngOnDestroy(): void {
+    if (this.shareResetTimer) {
+      clearTimeout(this.shareResetTimer);
+      this.shareResetTimer = null;
+    }
     this.subs.unsubscribe();
   }
 
   private loadInfoMetadata(): void {
     const p = this.product();
-    if (!p) return;
+    if (!p) {
+      this.lastLoadedProductId = null;
+      return;
+    }
+    this.lastLoadedProductId = p.id ?? null;
 
     this.activePhotoIndex.set(0);
 
@@ -461,10 +528,7 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
     }
 
     if (typeof this.api.getMealieStatus === 'function') {
-      this.api
-        .getMealieStatus()
-        .then((st) => this.isMealieConfigured.set(!!st?.configured))
-        .catch(() => this.isMealieConfigured.set(false));
+      void this.loadMealieRecipes(false);
     }
 
     if (typeof this.api.getProductCustomFields === 'function') {
@@ -490,6 +554,40 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
           this.otherMembersRatings.set(res.otherMembersRatings ?? []);
         })
         .catch(() => {});
+    }
+  }
+
+  async loadMealieRecipes(forceRefresh = false): Promise<void> {
+    const p = this.product();
+    if (!p?.id || typeof this.api.getMealieStatus !== 'function') return;
+
+    if (forceRefresh) {
+      this.isRefreshingMealie.set(true);
+    } else {
+      this.isLoadingMealie.set(true);
+    }
+    this.mealieError.set(null);
+    this.mealieFoods.set(p.mealieFoods ? [...p.mealieFoods] : []);
+
+    try {
+      const status = await this.api.getMealieStatus();
+      this.isMealieConfigured.set(!!status?.configured);
+      if (status?.configured) {
+        this.mealieUrl.set(status.mealieUrl || '');
+        if (typeof this.api.getProductMealieRecipes === 'function') {
+          const res = await this.api.getProductMealieRecipes(p.id, forceRefresh);
+          this.mealieRecipes.set(res.recipes || []);
+          this.mealieFoods.set(res.foods || []);
+          if (res.mealieUrl) {
+            this.mealieUrl.set(res.mealieUrl);
+          }
+        }
+      }
+    } catch (err: any) {
+      this.mealieError.set(err?.error?.message || err?.message || 'Failed to load Mealie recipes');
+    } finally {
+      this.isLoadingMealie.set(false);
+      this.isRefreshingMealie.set(false);
     }
   }
 
@@ -547,9 +645,77 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
     );
   }
 
+  onTopbarAction(actionId: ProductInfoActionId): void {
+    switch (actionId) {
+      case 'relations':
+        void this.openRelationsModal();
+        break;
+      case 'stock':
+        this.openStockModal();
+        break;
+      case 'history':
+        void this.openHistoryModal();
+        break;
+      case 'addToShopping':
+        this.openAddToShoppingList();
+        break;
+      case 'duplicate':
+        this.duplicateProduct();
+        break;
+      case 'share':
+        void this.shareProduct();
+        break;
+      case 'edit':
+        this.switchToEdit();
+        break;
+    }
+  }
+
+  async shareProduct(): Promise<void> {
+    const p = this.product();
+    if (!p?.id) return;
+    const url = buildProductInfoShareUrl(p.id);
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API unavailable');
+      }
+      await navigator.clipboard.writeText(url);
+      this.setShareState('copied');
+    } catch {
+      this.setShareState('error');
+    }
+  }
+
+  private setShareState(state: 'copied' | 'error'): void {
+    this.shareState.set(state);
+    if (this.shareResetTimer) {
+      clearTimeout(this.shareResetTimer);
+    }
+    this.shareResetTimer = setTimeout(() => {
+      this.shareState.set('idle');
+      this.shareResetTimer = null;
+    }, 2000);
+  }
+
   switchToEdit(): void {
     this.isDuplicating.set(false);
+    if (this.isPage()) {
+      void this.openEditModal();
+      return;
+    }
     this.mode.set('edit');
+  }
+
+  private openEditModal(): void {
+    const ref = this.dialog.open(ProductEditorModalComponent, {
+      disableClose: true,
+      data: this.modalData(),
+    });
+    void firstValueFrom(ref.closed).then((res) => {
+      if (res && typeof res === 'object' && 'product' in res && res.product) {
+        this.onSaved(res as { product: Product; isNew: boolean });
+      }
+    });
   }
 
   duplicateProduct(): void {
@@ -629,6 +795,7 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
     }));
     this.mode.set('info');
     this.loadInfoMetadata();
+    this.saved.emit(result);
   }
 
   onEditCancelled(): void {
@@ -645,6 +812,10 @@ export class ProductInfoModalComponent implements OnInit, OnDestroy {
   }
 
   close(): void {
-    this.dialogRef.close(this.latestSavedResult ?? false);
+    if (this.dialogRef) {
+      this.dialogRef.close(this.latestSavedResult ?? false);
+    } else {
+      this.closed.emit();
+    }
   }
 }

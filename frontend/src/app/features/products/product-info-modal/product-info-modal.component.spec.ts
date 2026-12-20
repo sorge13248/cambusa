@@ -42,6 +42,14 @@ describe('ProductInfoModalComponent', () => {
     getAisles: vi.fn().mockResolvedValue([]),
     getProductCustomFields: vi.fn().mockResolvedValue([]),
     getMealieStatus: vi.fn().mockResolvedValue({ configured: false }),
+    getProductMealieRecipes: vi.fn().mockResolvedValue({
+      configured: true,
+      mealieUrl: 'https://mealie.local',
+      recipes: [
+        { id: 'rec-1', slug: 'pasta-carbonara', name: 'Pasta Carbonara', totalTime: '25 min', imageUrl: null },
+      ],
+      foods: [{ id: 'f-1', name: 'Olive Oil' }],
+    }),
   };
 
   const createMockData = (overrides: Record<string, unknown> = {}): ProductInfoModalData => ({
@@ -135,8 +143,8 @@ describe('ProductInfoModalComponent', () => {
     // Main spec cards are visible immediately
     expect(el.querySelectorAll('.spec-card').length).toBe(3);
 
-    // Minor sections start collapsed
-    expect(component.minorSections.barcodes).toBe(false);
+    // Minor sections start collapsed (barcodes are never displayed in product detail)
+    expect(el.querySelector('.barcode-pills')).toBeFalsy();
     expect(component.minorSections.stores).toBe(false);
     expect(component.minorSections.ratings).toBe(false);
 
@@ -339,5 +347,90 @@ describe('ProductInfoModalComponent', () => {
     const heroMetaPills = fixture.nativeElement.querySelector('.hero-meta-pills');
     expect(topbarBadges?.querySelector('.meta-pill-group')).toBeFalsy();
     expect(heroMetaPills?.querySelector('.meta-pill-group')?.textContent).toContain('Pantry Staples');
+  });
+
+  it('should copy product detail link to clipboard when Share button is clicked', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const shareBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector('.btn-share-product');
+    expect(shareBtn).toBeTruthy();
+
+    shareBtn!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/products/p1`);
+    expect(component.shareState()).toBe('copied');
+    expect(fixture.nativeElement.querySelector('.btn-share-product')?.textContent).toContain('Copied');
+  });
+
+  it('should show error state when clipboard copy fails', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('Denied'));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    await component.shareProduct();
+    fixture.detectChanges();
+
+    expect(component.shareState()).toBe('error');
+    expect(fixture.nativeElement.querySelector('.btn-share-product')?.textContent).toContain('Copy failed');
+  });
+
+  it('should hide close button and use region role when rendered in page mode', () => {
+    fixture.componentRef.setInput('isPage', true);
+    fixture.detectChanges();
+
+    const shell: HTMLElement | null = fixture.nativeElement.querySelector('.product-info-shell');
+    expect(shell?.classList.contains('is-page')).toBe(true);
+    expect(shell?.getAttribute('role')).toBe('region');
+    expect(shell?.getAttribute('aria-modal')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.modal-close-btn')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('.btn-share-product')).toBeTruthy();
+  });
+
+  it('should open ProductEditorModalComponent instead of switching inline when Edit is clicked in page mode', async () => {
+    const { of } = await import('rxjs');
+    const updatedProduct = { id: 'p1', name: 'Updated Olive Oil' } as any;
+    mockDialog.open.mockReturnValueOnce({ closed: of({ product: updatedProduct, isNew: false }) });
+
+    fixture.componentRef.setInput('isPage', true);
+    fixture.detectChanges();
+
+    const editBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector('.btn-switch-edit');
+    expect(editBtn).toBeTruthy();
+    editBtn!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.mode()).toBe('info');
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+    expect(component.product()?.name).toBe('Updated Olive Oil');
+  });
+
+  it('should load Mealie recipes and render shared MealieRecipesCardComponent inside the Mealie accordion', async () => {
+    mockApiService.getMealieStatus.mockResolvedValueOnce({
+      configured: true,
+      mealieUrl: 'https://mealie.local',
+    });
+
+    await component.loadMealieRecipes(false);
+    fixture.detectChanges();
+
+    expect(component.isMealieConfigured()).toBe(true);
+    expect(component.hasMealieLinks()).toBe(true);
+    expect(component.mealieRecipes().length).toBe(1);
+    expect(component.mealieBadge()).toBe('1 recipe');
+    expect(mockApiService.getProductMealieRecipes).toHaveBeenCalledWith('p1', false);
+
+    component.minorSections.mealie = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-mealie-recipes-card')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.recipe-title')?.textContent).toContain('Pasta Carbonara');
   });
 });
